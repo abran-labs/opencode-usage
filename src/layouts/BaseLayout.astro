@@ -6,10 +6,9 @@ import "@/styles/globals.css";
 
 interface Props {
   readonly title?: string | undefined;
-  readonly description?: string | undefined;
 }
 
-const { title, description = "The AI models I use most, live." } = Astro.props;
+const { title } = Astro.props;
 const pageTitle = title ? `AI usage | ${title}` : "AI usage";
 ---
 
@@ -18,7 +17,6 @@ const pageTitle = title ? `AI usage | ${title}` : "AI usage";
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content={description} />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#0f1013" />
     <link rel="icon" href="/favicon.png" type="image/png" sizes="128x128" />

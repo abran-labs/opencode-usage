@@ -1,7 +1,6 @@
 // Serves the built site, live usage data, share images and the link-preview tags.
 import { join } from "node:path";
 
-import { compact } from "../src/lib/compact";
 import { cardPath, DEFAULT_RANGE, RANGES } from "../src/lib/ranges";
 import { CARD_WIDTH, cardHeight, renderCard, type UsageRange } from "./card";
 
@@ -49,20 +48,17 @@ async function card(url: URL) {
   });
 }
 
-/** Tags for Discord and other link previews. The image URL changes with the numbers, so previews aren't stale. */
+/** Tags for Discord and other link previews. No description or site name: the image already shows them. The image URL changes with the numbers, so previews aren't stale. */
 async function embed() {
   const info = RANGES.find((range) => range.label === DEFAULT_RANGE);
   const range = info && (await findRange(info.label));
   if (!range) return "";
   const title = `AI usage · ${info.title}`;
-  const description = `${compact(range.tokens)} tokens · ${range.sessions.toLocaleString("en-US")} sessions · ${range.requests.toLocaleString("en-US")} requests`;
   const image = `${SITE}${cardPath(range.label)}?v=${hash(JSON.stringify(range))}`;
   return [
     ["og:type", "website"],
-    ["og:site_name", "usage.example.com"],
     ["og:url", `${SITE}/`],
     ["og:title", title],
-    ["og:description", description],
     ["og:image", image],
     ["og:image:type", "image/png"],
     ["og:image:width", String(CARD_WIDTH)],
