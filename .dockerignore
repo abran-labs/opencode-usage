@@ -2,3 +2,5 @@
 dist
 .astro
 .git
+plugin
+AGENTS.md
