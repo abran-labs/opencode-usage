@@ -1,0 +1,14 @@
+# usage.example.com: built Astro site plus the usage.json pushed from the user's PC.
+name: usage
+services:
+  usage-web:
+    image: usage-web:local
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    container_name: usage-web
+    ports:
+      - 127.0.0.1:8805:8080
+    volumes:
+      - /srv/usage/data:/data:ro
+    restart: unless-stopped

@@ -1,0 +1,17 @@
+---
+import { UsagePanel } from "@/components/usage-panel";
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import { RANGES } from "@/lib/ranges";
+import "@/styles/usage-panel.css";
+
+export const getStaticPaths = () =>
+  RANGES.map((range) => ({ params: { range: range.href.replaceAll("/", "") || undefined }, props: { range } }));
+
+const { range } = Astro.props;
+---
+
+<BaseLayout title={range.href === "/" ? undefined : range.title}>
+  <main class="flex-1 pb-16 pt-8 md:pt-12">
+    <UsagePanel client:load transition:persist="usage-panel" range={range.label} />
+  </main>
+</BaseLayout>

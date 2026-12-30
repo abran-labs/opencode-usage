@@ -1,0 +1,90 @@
+/*
+  Square, monospace panel after OpenCode's stats page (colors and dot grid, MIT).
+  Same measurements as a 1200px reference graphic;
+  its 1120px frame lines up with the site nav and footer.
+*/
+.usage-panel {
+  --bg: #161616;
+  --line: #2d2d2d;
+  --faint: #808080;
+  --edge: 40px;
+  --pad: 40px;
+  position: relative;
+  width: 100%;
+  max-width: 1200px;
+  margin-inline: auto;
+  padding: var(--edge);
+  background: var(--bg);
+  color: #fff;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  line-height: 1.32;
+}
+.usage-panel::before,
+.usage-panel::after { content: ""; position: absolute; pointer-events: none; }
+.usage-panel::before { inset: 0 var(--edge); border-inline: 1px solid var(--line); }
+.usage-panel::after { inset: var(--edge) 0; border-block: 1px solid var(--line); }
+
+.usage-panel header { display: flex; height: 96px; align-items: center; justify-content: space-between; gap: 24px; padding-inline: var(--pad); }
+.usage-panel h1 { font-size: 26px; font-weight: 500; }
+.usage-panel h1 span { color: var(--faint); font-weight: 400; white-space: nowrap; }
+.usage-panel header a { flex: none; }
+.usage-panel header svg { display: block; width: 187px; height: auto; }
+
+.usage-panel dl { display: grid; height: 128px; grid-template-columns: repeat(3, 1fr); border-block: 1px solid var(--line); }
+.usage-panel dl > div { padding: 26px var(--pad) 0; }
+.usage-panel dl > div + div { border-left: 1px solid var(--line); }
+.usage-panel dt { color: var(--faint); font-size: 14px; }
+.usage-panel dd { font-size: 38px; font-weight: 500; white-space: nowrap; }
+
+.usage-panel ol { padding: 28px var(--pad); }
+.usage-panel li { display: grid; height: 50px; grid-template-columns: 44px 264px minmax(0, 1fr) 104px 80px; align-items: center; }
+.usage-panel li[data-empty] { visibility: hidden; }
+.usage-panel .rank,
+.usage-panel .share { color: var(--faint); font-size: 16px; }
+.usage-panel .name { overflow: hidden; padding-right: 12px; font-size: 17px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.usage-panel li:nth-child(n + 4) .name { color: #d4d4d4; }
+.usage-panel .value { font-size: 17px; font-weight: 500; }
+.usage-panel .value,
+.usage-panel .share { text-align: right; }
+
+/* Bars snap to the 6px dot grid, one empty column before the dots resume. */
+.usage-panel .track {
+  display: block;
+  overflow: hidden;
+  width: calc(round(down, 100% + 4px, 6px) - 4px);
+  height: 20px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='6'%3E%3Cpath fill='%233a3a3a' d='M0 0h2v2H0z'/%3E%3C/svg%3E");
+}
+.usage-panel .fill {
+  display: block;
+  width: max(12px, round(nearest, (100% + 4px) * var(--ratio), 6px) + 6px);
+  height: 100%;
+  background: var(--bg);
+  transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.usage-panel .fill::before { content: ""; display: block; width: max(6px, 100% - 10px); height: 100%; background: var(--color); }
+
+@media (max-width: 1100px) {
+  .usage-panel { --edge: 24px; --pad: 28px; }
+  .usage-panel li { grid-template-columns: 40px 230px minmax(0, 1fr) 90px 72px; }
+  .usage-panel dd { font-size: 30px; }
+}
+@media (max-width: 760px) {
+  .usage-panel { --edge: 12px; --pad: 16px; }
+  .usage-panel header { height: 76px; }
+  .usage-panel h1 { font-size: 18px; }
+  .usage-panel h1 span { display: block; font-size: 14px; }
+  .usage-panel header svg { width: 117px; }
+  .usage-panel dl { height: auto; grid-template-columns: 1fr 1fr; }
+  .usage-panel dl > div { padding-block: 14px; }
+  .usage-panel dl > div:first-child { grid-column: 1 / -1; border-bottom: 1px solid var(--line); }
+  .usage-panel dl > div:nth-child(2) { border-left: 0; }
+  .usage-panel dt { font-size: 13px; }
+  .usage-panel dd { font-size: 26px; }
+  .usage-panel ol { padding-block: 12px; }
+  .usage-panel li { height: 62px; grid-template-columns: 26px minmax(0, 1fr) auto 50px; align-content: center; row-gap: 6px; }
+  .usage-panel :is(.rank, .name, .value, .share) { font-size: 13px; }
+  .usage-panel .name { padding-right: 6px; }
+  .usage-panel .track { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (prefers-reduced-motion: reduce) { .usage-panel .fill { transition: none; } }
