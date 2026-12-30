@@ -3,8 +3,8 @@ import NumberFlow from "@number-flow/react";
 import { compactParts } from "@/lib/compact";
 
 const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
-const MOVE = { duration: 600, easing: EASE };
-const FADE = { duration: 300, easing: "ease-out" };
+const MOVE = { duration: 350, easing: EASE };
+const FADE = { duration: 200, easing: "ease-out" };
 
 type Props = { value: number; digits?: number; suffix?: string };
 

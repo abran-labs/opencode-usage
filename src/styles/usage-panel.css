@@ -17,7 +17,7 @@
 
 .usage-panel ol { padding: 16px 28px; }
 .usage-panel li { display: grid; height: 42px; grid-template-columns: 34px 208px minmax(0, 1fr) 84px 66px; align-items: center; font-size: 14px; }
-.usage-panel li { transition: opacity 0.3s ease, visibility 0.3s; }
+.usage-panel li { transition: opacity 0.2s ease, visibility 0.2s; }
 .usage-panel li[data-empty] { opacity: 0; visibility: hidden; }
 .usage-panel :is(.rank, .value, .share) { position: relative; top: 1px; font-family: var(--mono); font-size: 13px; }
 .usage-panel :is(.rank, .share) { color: hsl(var(--muted-foreground)); }
@@ -30,7 +30,7 @@
 .usage-panel .fill {
   flex: none;
   width: max(12px, round(nearest, (100% + 4px) * var(--ratio), 6px) + 6px);
-  transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .usage-panel .fill::before { content: ""; display: block; width: max(6px, 100% - 10px); height: 100%; background: var(--color); }
 .usage-panel .dots {

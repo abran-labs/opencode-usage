@@ -4,6 +4,7 @@ import { TextMorph } from "torph/react";
 import { CopyImageButton } from "@/components/copy-image-button";
 import { OpenCodeLogo } from "@/components/opencode-logo";
 import { RollingNumber, RollingTokens } from "@/components/rolling-number";
+import { compact } from "@/lib/compact";
 import { RANGES } from "@/lib/ranges";
 import { useSelectedRange } from "@/lib/selected-range";
 import { type InitialUsage, type UsageRange, useUsage } from "@/lib/usage";
@@ -29,15 +30,15 @@ function ModelRow({ index, model, peak, total, loaded }: ModelRowProps) {
   return (
     <li aria-hidden={model ? undefined : true} data-empty={loaded && !model ? "" : undefined}>
       <span className="rank">{String(index + 1).padStart(2, "0")}</span>
-      <span className="name" title={name}>{name ? <TextMorph duration={500}>{name}</TextMorph> : null}</span>
+      <span className="name" title={name}>{name ? <TextMorph duration={300}>{name}</TextMorph> : null}</span>
       <span className="track">
         {tokens ? (
           <span className="fill" style={{ "--ratio": tokens / shown.peak, "--color": COLORS[index] } as CSSProperties} />
         ) : null}
         <span className="dots" />
       </span>
-      <span className="value">{tokens ? <RollingTokens value={tokens} /> : null}</span>
-      <span className="share">{tokens ? <RollingNumber value={(tokens / shown.total) * 100} digits={1} suffix="%" /> : null}</span>
+      <span className="value">{tokens ? compact(tokens) : null}</span>
+      <span className="share">{tokens ? `${((tokens / shown.total) * 100).toFixed(1)}%` : null}</span>
     </li>
   );
 }
