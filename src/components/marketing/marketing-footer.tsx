@@ -1,5 +1,3 @@
-import { IconBrandDiscord, IconBrandGithub, IconBrandYoutube } from "@tabler/icons-react";
-
 export type MarketingFooterNavLink = {
   label: string;
   href: string;
@@ -10,46 +8,32 @@ type MarketingFooterProps = {
   navLinks: readonly MarketingFooterNavLink[];
 };
 
+const REPO_URL = "https://github.com/abran-labs/opencode-usage";
+
 const footerLinkClass =
   "text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground transition-colors duration-150 hover:text-foreground";
 
-const socialLinkClass =
-  "inline-flex items-center justify-center p-0.5 text-muted-foreground transition-colors duration-150 hover:text-foreground [&_svg]:h-[1.3rem] [&_svg]:w-[1.3rem]";
-
-const XIcon = ({ className }: { className?: string }) => (
-  <svg
-    role="img"
-    aria-label="X"
-    viewBox="0 0 24 24"
-    fill="currentColor"
-    className={className}
-    xmlns="http://www.w3.org/2000/svg"
-  >
-    <path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z" />
-  </svg>
-);
-
-const socialLinks = [
-  { id: "github", label: "GitHub", href: "https://github.com/example" },
-  { id: "x", label: "X", href: "https://x.com/example" },
-  { id: "youtube", label: "YouTube", href: "https://www.youtube.com/@example" },
-  { id: "roblox", label: "Roblox", href: "https://www.roblox.com/users/1" },
-  { id: "discord", label: "Discord", href: "https://discord.com/users/1" },
-] as const;
-
-export function MarketingFooter({ navLinks: allLinks }: MarketingFooterProps) {
-  const navLinks = allLinks;
+export function MarketingFooter({ navLinks }: MarketingFooterProps) {
   return (
     <footer className="relative z-[1] px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
       <div className="mx-auto h-px w-full max-w-[1120px] bg-[linear-gradient(90deg,transparent,color-mix(in_srgb,hsl(var(--muted))_78%,transparent),transparent)]" />
       <div className="mx-auto grid w-full max-w-[1120px] grid-cols-[minmax(0,1fr)_auto] items-end gap-x-2 gap-y-4 pt-7 sm:gap-x-6">
         <div className="grid gap-1.5 text-sm text-muted-foreground">
-          <p>© 2026 Example</p>
-          <p>All rights reserved</p>
+          <p>© 2026 AbranLabs</p>
+          <p>
+            <a
+              href={REPO_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="transition-colors duration-150 hover:text-foreground"
+            >
+              MIT licensed · Source on GitHub
+            </a>
+          </p>
         </div>
 
-        <div className="grid justify-items-end gap-3 sm:gap-4">
-          {navLinks.length > 0 ? (
+        {navLinks.length > 0 ? (
+          <div className="grid justify-items-end gap-3 sm:gap-4">
             <nav className="flex flex-wrap items-center justify-end gap-3 sm:gap-4" aria-label="Footer">
               {navLinks.map((link) => (
                 <a key={link.href} href={link.href} className={footerLinkClass}>
@@ -57,52 +41,8 @@ export function MarketingFooter({ navLinks: allLinks }: MarketingFooterProps) {
                 </a>
               ))}
             </nav>
-          ) : null}
-
-          <div className="flex items-center justify-end gap-1 sm:gap-2">
-            {socialLinks.map((link) => (
-              <a
-                key={link.label}
-                href={link.href}
-                target="_blank"
-                rel="noreferrer"
-                className={socialLinkClass}
-                aria-label={link.label}
-              >
-                {link.id === "github" ? <IconBrandGithub className="h-5 w-5" stroke={1.8} /> : null}
-                {link.id === "x" ? <XIcon className="h-4 w-4" /> : null}
-                {link.id === "youtube" ? <IconBrandYoutube className="h-5 w-5" stroke={1.8} /> : null}
-                {link.id === "roblox" ? (
-                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <rect
-                      x="4"
-                      y="4"
-                      width="16"
-                      height="16"
-                      transform="rotate(15 12 12)"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinejoin="round"
-                    />
-                    <rect
-                      x="9.75"
-                      y="9.75"
-                      width="4"
-                      height="4"
-                      transform="rotate(15 12 12)"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                ) : null}
-                {link.id === "discord" ? (
-                  <IconBrandDiscord className="h-[1.35rem] w-[1.35rem]" stroke={1.8} />
-                ) : null}
-              </a>
-            ))}
           </div>
-        </div>
+        ) : null}
       </div>
     </footer>
   );

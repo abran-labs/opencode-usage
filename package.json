@@ -1,7 +1,17 @@
 {
-  "name": "usage",
+  "name": "opencode-usage",
   "private": true,
   "type": "module",
+  "license": "MIT",
+  "author": "AbranLabs",
+  "homepage": "https://github.com/abran-labs/opencode-usage",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/abran-labs/opencode-usage.git"
+  },
+  "bugs": {
+    "url": "https://github.com/abran-labs/opencode-usage/issues"
+  },
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",

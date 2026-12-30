@@ -2,12 +2,14 @@
 import { RangeNav } from "@/components/range-nav";
 import { UsagePanel } from "@/components/usage-panel";
 import BaseLayout from "@/layouts/BaseLayout.astro";
+import { resolveConfig } from "@/lib/config";
 import { DEFAULT_RANGE, RANGE_COOKIE } from "@/lib/ranges";
 import "@/styles/usage-panel.css";
 
 // Rendered per request, so a refresh paints the last range and current numbers straight away.
 export const prerender = false;
 
+const config = Astro.locals.config ?? resolveConfig();
 const usage = Astro.locals.usage ?? null;
 const saved = Astro.cookies.get(RANGE_COOKIE)?.value;
 const range = usage?.find((item) => item.label === saved)?.label ?? DEFAULT_RANGE;
@@ -17,6 +19,6 @@ const initial = { range, usage };
 <BaseLayout>
   <RangeNav slot="nav" client:load initial={initial} />
   <main class="mx-auto flex w-full max-w-[900px] flex-1 flex-col justify-center pb-12 pt-8">
-    <UsagePanel client:load initial={initial} />
+    <UsagePanel client:load initial={initial} siteTitle={config.siteTitle} />
   </main>
 </BaseLayout>

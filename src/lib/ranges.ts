@@ -1,4 +1,4 @@
-// Labels match the ranges in usage.json.
+// Labels match the ranges in usage.json (plugin/publish.py).
 export const RANGES = [
   { label: "1 day", title: "Last day" },
   { label: "7 days", title: "Last 7 days" },

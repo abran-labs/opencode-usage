@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 /*
-  Shared dark theme tokens for the site.
+  AbranLabs dark theme tokens, shared with ReBlox, Link Start Express and Lilt.
   The accent is neutral here so the chart carries the color.
 */
 @layer base {

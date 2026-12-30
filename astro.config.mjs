@@ -1,6 +1,8 @@
 import react from "@astrojs/react";
 import { defineConfig } from "astro/config";
 
+const siteUrl = (process.env.SITE_URL?.trim() || "http://localhost:8805").replace(/\/+$/, "");
+
 /** Builds the page renderer that server/server.ts imports. */
 const bunServer = {
   name: "usage-server",
@@ -16,14 +18,14 @@ const bunServer = {
 };
 
 export default defineConfig({
-  site: "https://usage.example.com",
+  site: siteUrl,
   trailingSlash: "always",
   integrations: [react()],
   adapter: bunServer,
   vite: {
     // The runtime image has no node_modules for the site, so bundle everything.
     ssr: { noExternal: true },
-    // `bun run dev` shows the live numbers.
-    server: { proxy: { "/usage.json": { target: "https://usage.example.com", changeOrigin: true } } },
+    // `bun run dev` shows the live numbers from the configured site.
+    server: { proxy: { "/usage.json": { target: siteUrl, changeOrigin: true } } },
   },
 });

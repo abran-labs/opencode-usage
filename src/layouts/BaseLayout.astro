@@ -2,6 +2,7 @@
 import textFonts from "@/styles/fonts.css?url";
 import { MarketingFooter } from "@/components/marketing/marketing-footer";
 import { StarsBackground } from "@/components/marketing/stars-background";
+import { resolveConfig } from "@/lib/config";
 import "@/styles/globals.css";
 
 interface Props {
@@ -9,7 +10,8 @@ interface Props {
 }
 
 const { title } = Astro.props;
-const pageTitle = title ? `AI usage | ${title}` : "AI usage";
+const config = Astro.locals.config ?? resolveConfig();
+const pageTitle = title ? `${config.siteTitle} | ${title}` : config.siteTitle;
 ---
 
 <!doctype html>
@@ -41,13 +43,15 @@ const pageTitle = title ? `AI usage | ${title}` : "AI usage";
     <title>{pageTitle}</title>
     <!-- server/server.ts swaps this for live link-preview tags. -->
     <meta name="usage-embed" />
-    <script
-      is:inline
-      defer
-      src="https://analytics.example.com/stats.js"
-      data-website-id="00000000-0000-0000-0000-000000000000"
-      data-host-url="https://analytics.example.com"
-      data-domains="usage.example.com"></script>
+    {config.umami ? (
+      <script
+        is:inline
+        defer
+        src={`${config.umami.url}/stats.js`}
+        data-website-id={config.umami.websiteId}
+        data-host-url={config.umami.url}
+        data-domains={config.siteDomain || undefined}></script>
+    ) : null}
   </head>
   <body class="relative font-sans">
     <StarsBackground client:load />

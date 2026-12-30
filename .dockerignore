@@ -4,3 +4,7 @@ dist
 .git
 plugin
 AGENTS.md
+.env*
+**/.env*
+deploy/.env
+data

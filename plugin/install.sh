@@ -1,42 +1,272 @@
 #!/usr/bin/env bash
-# Installs or updates the OpenCode plugin that feeds usage.example.com. Run it on the PC that runs OpenCode.
+# Installs or updates the OpenCode plugin that publishes usage to a self-hosted usage site.
 set -euo pipefail
 
 SOURCE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
 PLUGIN="$CONFIG_DIR/local-plugins/usage-live"
+DB="$HOME/.local/share/opencode/opencode.db"
+
+usage() {
+  cat <<'EOF'
+Usage: install.sh [--url URL] [--target TARGET]
+
+  --url     Public origin of the usage site, e.g. http://localhost:8805
+  --target  Where usage.json is written:
+              /absolute/local/path/usage.json
+              [user@]host:/absolute/remote/path/usage.json
+  On an update, omit both options to reuse the saved settings.
+EOF
+}
+
+URL="" TARGET="" URL_SET=0 TARGET_SET=0
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --url) [ "$#" -ge 2 ] || { echo "--url needs a value." >&2; exit 2; }; URL="$2" URL_SET=1; shift 2 ;;
+    --url=*) URL="${1#*=}" URL_SET=1; shift ;;
+    --target) [ "$#" -ge 2 ] || { echo "--target needs a value." >&2; exit 2; }; TARGET="$2" TARGET_SET=1; shift 2 ;;
+    --target=*) TARGET="${1#*=}" TARGET_SET=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "Unknown argument: $1" >&2; usage >&2; exit 2 ;;
+  esac
+done
 
 command -v python3 >/dev/null || { echo "python3 is missing." >&2; exit 1; }
-[ -f "$HOME/.local/share/opencode/opencode.db" ] || { echo "No OpenCode history on this machine." >&2; exit 1; }
-ssh -o BatchMode=yes -o ConnectTimeout=15 example-vps true || { echo "Can't reach 'example-vps' over SSH." >&2; exit 1; }
 
-mkdir -p "$PLUGIN"
-# index.js goes last: OpenCode reloads the plugin when it changes.
-for file in package.json publish.py index.js; do
-  cp "$SOURCE/$file" "$PLUGIN/.$file.tmp"
-  mv "$PLUGIN/.$file.tmp" "$PLUGIN/$file"
-done
-echo "Installed to $PLUGIN"
-
-python3 - "$CONFIG_DIR" "$PLUGIN" <<'PY'
-import re
-import sys
+python3 - "$SOURCE" "$CONFIG_DIR" "$PLUGIN" "$URL_SET" "$URL" "$TARGET_SET" "$TARGET" <<'PY'
+import json, os, re, shutil, stat, sys, tempfile
 from pathlib import Path
-
-folder, plugin = Path(sys.argv[1]), sys.argv[2]
+from urllib.parse import urlsplit
+source, folder, plugin_dir, url_set, url, target_set, target = sys.argv[1:8]
+source, folder, plugin_dir = Path(source), Path(folder), Path(plugin_dir)
+TOKEN = re.compile(r'\s+|//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|[\[\]{}:,]|[^\s\[\]{}:,"/]+|/|.', re.S)
+def fail(message):
+    sys.exit(message)
+def validate_url(value):
+    if not isinstance(value, str) or not value:
+        fail("--url is required and must not be empty.")
+    if any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in value):
+        fail(f"Invalid --url: {value!r}")
+    try:
+        parts = urlsplit(value)
+        parts.port
+    except ValueError as exc:
+        fail(f"Invalid --url {value!r}: {exc}")
+    if (
+        parts.scheme not in ("http", "https") or not parts.hostname
+        or parts.username is not None or parts.password is not None
+        or parts.path not in ("", "/") or parts.query or parts.fragment
+        or "?" in value or "#" in value
+    ):
+        fail(f"Invalid --url {value!r}: use an http:// or https:// origin without credentials, path or query.")
+    return value.rstrip("/")
+def validate_target(value):
+    if not isinstance(value, str) or not value:
+        fail("--target is required and must not be empty.")
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+        fail(f"Invalid --target: {value!r}")
+    if value.startswith("/"):
+        if value == "/" or value.endswith("/"):
+            fail(f"Invalid --target {value!r}: give an absolute file path.")
+        return value
+    host, sep, path = value.partition(":")
+    if not sep or not re.fullmatch(r"(?:[A-Za-z0-9_][A-Za-z0-9._-]*@)?[A-Za-z0-9_][A-Za-z0-9._-]*", host):
+        fail(f"Invalid --target {value!r}: use /absolute/path or [user@]host:/absolute/path.")
+    if not path.startswith("/") or path == "/" or path.endswith("/"):
+        fail(f"Invalid --target {value!r}: remote path must be an absolute file path.")
+    return value
+def replace(path, data, mode=0o644):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(dir=path.parent, prefix="." + path.name + ".")
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data if isinstance(data, bytes) else data.encode("utf-8"))
+        os.chmod(temporary, mode)
+        os.replace(temporary, path)
+    except BaseException:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+def copy_file(name):
+    src = source / name
+    replace(plugin_dir / name, src.read_bytes(), stat.S_IMODE(src.stat().st_mode))
+def remove(path):
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+    elif path.exists():
+        shutil.rmtree(path)
+def tokens(text):
+    out = []
+    for match in TOKEN.finditer(text):
+        raw, start, end = match.group(), match.start(), match.end()
+        if raw.isspace() or raw.startswith(("//", "/*")):
+            continue
+        if raw == "/":
+            raise ValueError("unterminated block comment" if text[start + 1 : start + 2] == "*" else "unexpected character '/'")
+        if raw == '"':
+            raise ValueError("unterminated string")
+        if len(raw) == 1 and raw in "{}[],:":
+            out.append((raw, raw, start, end, raw))
+        elif raw.startswith('"'):
+            out.append(("s", json.loads(raw), start, end, raw))
+        else:
+            out.append(("v", raw, start, end, raw))
+    return out
+def parse(text):
+    ts = tokens(text)
+    parts = [t[4] for j, t in enumerate(ts) if not (t[0] == "," and j + 1 < len(ts) and ts[j + 1][0] in "}]")]
+    return json.loads("".join(parts)), ts
+def pairs(ts):
+    stack, pair = [], {}
+    for i, t in enumerate(ts):
+        if t[0] in "[{":
+            stack.append(i)
+        elif t[0] in "]}":
+            if not stack:
+                raise ValueError("unmatched closing bracket")
+            start = stack.pop()
+            pair[start], pair[i] = i, start
+    if stack:
+        raise ValueError("unclosed bracket")
+    return pair
+def indent_at(text, pos):
+    prefix = text[text.rfind("\n", 0, pos) + 1 : pos]
+    return prefix if not prefix.strip() else ""
+def find_plugins(ts, close):
+    i = 1
+    while i < close:
+        if ts[i][0] == ",":
+            i += 1
+            continue
+        if ts[i][0] != "s":
+            raise ValueError("expected a property name")
+        key, value, j, depth = ts[i][1], i + 2, i + 2, 0
+        if i + 1 >= close or ts[i + 1][0] != ":":
+            raise ValueError(f"expected ':' after {key!r}")
+        if value >= close:
+            raise ValueError(f"missing value for {key!r}")
+        while j < close:
+            kind = ts[j][0]
+            if kind in "[{":
+                depth += 1
+            elif kind in "]}":
+                if not depth:
+                    break
+                depth -= 1
+            elif kind == "," and not depth:
+                break
+            j += 1
+        if key == "plugins":
+            return value
+        i = j + 1 if j < close and ts[j][0] == "," else j
+    return None
+def insert(text, ts, open_index, close_index, content):
+    between = text[ts[open_index][3] : ts[close_index][2]]
+    if close_index == open_index + 1:
+        if "\n" in between and not between.strip():
+            indent = indent_at(text, ts[close_index][2]) + "  "
+            return text[: ts[open_index][3]] + "\n" + indent + content + "\n" + indent_at(text, ts[close_index][2]) + text[ts[close_index][2] :]
+        return text[: ts[close_index][2]] + content + text[ts[close_index][2] :]
+    last = ts[close_index - 1]
+    if "\n" in between:
+        indent = indent_at(text, ts[close_index][2]) + "  "
+        separator = "\n" + indent if last[0] == "," else ",\n" + indent
+    else:
+        separator = " " if last[0] == "," else ", "
+    return text[: last[3]] + separator + content + text[last[3] :]
+def includes_plugin(data):
+    plugins = data.get("plugins") if isinstance(data, dict) else None
+    if plugins is None:
+        return False
+    if not isinstance(plugins, list):
+        raise ValueError('"plugins" must be a list')
+    return any(item == str(plugin_dir) or (isinstance(item, dict) and item.get("package") == str(plugin_dir)) for item in plugins)
+def enable(config_path):
+    try:
+        original = config_path.read_text(encoding="utf-8")
+        bom = "\ufeff" if original.startswith("\ufeff") else ""
+        work = original[len(bom) :]
+        data, ts = parse(work)
+        if includes_plugin(data):
+            print("Already enabled in OpenCode")
+            return
+        if not ts or ts[0][0] != "{":
+            raise ValueError("config root must be an object")
+        pair = pairs(ts)
+        value = find_plugins(ts, pair[0])
+        quoted = json.dumps(str(plugin_dir))
+        if value is None:
+            indent = indent_at(work, ts[pair[0]][2]) + "  "
+            multiline = "\n" in work[ts[0][3] : ts[pair[0]][2]]
+            content = f'"plugins": [\n{indent}  {quoted}\n{indent}]' if multiline else f'"plugins": [{quoted}]'
+            updated = insert(work, ts, 0, pair[0], content)
+        else:
+            if ts[value][0] != "[":
+                raise ValueError('"plugins" must be a list')
+            updated = insert(work, ts, value, pair[value], quoted)
+        checked, _ = parse(updated)
+        if not includes_plugin(checked):
+            raise ValueError("updated config did not include the plugin")
+    except (OSError, ValueError) as exc:
+        sys.exit(f"Cannot update {config_path}: {exc}")
+    target_path = config_path.resolve()
+    replace(target_path, bom + updated, stat.S_IMODE(target_path.stat().st_mode))
+    print(f"Enabled in {config_path}")
+for name in ("package.json", "publish.py", "index.js"):
+    if not (source / name).is_file():
+        fail(f"Missing {source / name}.")
+saved_path = plugin_dir / "settings.json"
+saved = {}
+if saved_path.exists():
+    try:
+        saved = json.loads(saved_path.read_text())
+    except (OSError, ValueError) as exc:
+        fail(f"Cannot read {saved_path}: {exc}")
+    if not isinstance(saved, dict):
+        fail(f"{saved_path} must contain a JSON object.")
+if url_set != "1":
+    url = saved.get("url")
+    if not url:
+        fail("No saved --url found. Run install.sh --url URL --target TARGET first.")
+if target_set != "1":
+    target = saved.get("target")
+    if not target:
+        fail("No saved --target found. Run install.sh --url URL --target TARGET first.")
+url, target = validate_url(url), validate_target(target)
+plugin_dir.mkdir(parents=True, exist_ok=True)
+for name in ("package.json", "publish.py"):
+    copy_file(name)
+if (source / "stats.js").is_file():
+    copy_file("stats.js")
+if (source / "gui").is_dir():
+    stage, gui_dir = plugin_dir / ".gui.tmp", plugin_dir / "gui"
+    remove(stage)
+    shutil.copytree(source / "gui", stage)
+    remove(gui_dir)
+    os.replace(stage, gui_dir)
+replace(saved_path, json.dumps({"url": url, "target": target}, indent=2) + "\n")
+replace(plugin_dir / "gui" / "site.json", json.dumps({"url": url}, indent=2) + "\n")
+copy_file("index.js")
 config = next((folder / name for name in ("opencode.jsonc", "opencode.json") if (folder / name).exists()), None)
-text = config.read_text() if config else ""
-if f'"{plugin}"' in text:
-    print("Already enabled in OpenCode")
-elif len(lists := re.findall(r'^  "plugins": \[', text, re.M)) == 1:
-    rest = text.split(lists[0], 1)[1].lstrip()
-    comma = "" if rest.startswith("]") else ","
-    # Resolve first so a symlinked config stays a symlink.
-    config.resolve().write_text(text.replace(lists[0], f'{lists[0]}\n    "{plugin}"{comma}', 1))
+if config is None:
+    config = folder / "opencode.jsonc"
+    replace(config, json.dumps({"$schema": "https://opencode.ai/config.json", "plugins": [str(plugin_dir)]}, indent=2) + "\n", 0o600)
     print(f"Enabled in {config}")
 else:
-    sys.exit(f'Add "{plugin}" to "plugins" in {folder}/opencode.jsonc to enable it.')
+    enable(config)
 PY
 
-python3 "$PLUGIN/publish.py"
-echo "Published to https://usage.example.com"
+TARGET="$(python3 - "$PLUGIN/settings.json" <<'PY'
+import json, sys
+print(json.load(open(sys.argv[1]))["target"])
+PY
+)"
+if [ -f "$DB" ]; then
+  python3 "$PLUGIN/publish.py" --force
+  echo "Published usage to $TARGET"
+else
+  echo "No OpenCode history at $DB yet; skipping the first publish."
+fi
+echo "Installed to $PLUGIN"

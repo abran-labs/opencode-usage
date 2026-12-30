@@ -16,6 +16,9 @@
 .usage-panel number-flow-react { line-height: 1; vertical-align: middle; }
 
 .usage-panel ol { padding: 16px 28px; }
+.usage-panel .usage-empty { display: grid; justify-items: center; gap: 6px; padding: 96px 24px; text-align: center; }
+.usage-panel .usage-empty p:first-child { font-size: 14px; font-weight: 500; }
+.usage-panel .usage-empty p + p { color: hsl(var(--muted-foreground)); font-size: 13px; }
 .usage-panel li { display: grid; height: 42px; grid-template-columns: 34px 208px minmax(0, 1fr) 84px 66px; align-items: center; font-size: 14px; }
 .usage-panel li { transition: opacity 0.2s ease, visibility 0.2s; }
 .usage-panel li[data-empty] { opacity: 0; visibility: hidden; }
@@ -43,6 +46,7 @@
   .usage-panel dt { font-size: 10px; letter-spacing: 0.1em; }
   .usage-panel dd { height: 24px; font-size: 18px; line-height: 24px; }
   .usage-panel ol { padding: 10px 16px; }
+  .usage-panel .usage-empty { padding: 56px 16px; }
   .usage-panel li { height: 54px; grid-template-columns: 24px minmax(0, 1fr) auto 50px; align-content: center; row-gap: 6px; }
   .usage-panel .name { padding-right: 4px; font-size: 13px; }
   .usage-panel .track { grid-column: 1 / -1; grid-row: 2; }

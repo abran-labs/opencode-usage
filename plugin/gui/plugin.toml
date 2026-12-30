@@ -1,0 +1,7 @@
+id = "usage-live-ui"
+name = "AI usage stats"
+version = "0.1.0"
+contract = "1.22"
+entry = "init.js"
+description = "Show your self-hosted AI usage stats image, totals and link from OpenCode Desktop."
+capabilities = ["network"]

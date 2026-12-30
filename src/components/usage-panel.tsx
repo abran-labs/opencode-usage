@@ -43,27 +43,41 @@ function ModelRow({ index, model, peak, total, loaded }: ModelRowProps) {
   );
 }
 
-export function UsagePanel({ initial }: { initial: InitialUsage }) {
+export function UsagePanel({ initial, siteTitle = "AI usage" }: { initial: InitialUsage; siteTitle?: string }) {
   const label = useSelectedRange(initial.range);
   const ranges = useUsage(initial.usage);
   const range = ranges?.find((item) => item.label === label);
-  const models = range?.models.slice(0, ROWS) ?? [];
+  const hasData = !!range && (range.tokens > 0 || range.sessions > 0 || range.requests > 0 || range.models.length > 0);
+  const empty = ranges !== null && !hasData;
+  const shown = hasData ? range : undefined;
+  const models = shown?.models.slice(0, ROWS) ?? [];
   const peak = models[0]?.[1] ?? 1;
 
   return (
     <div>
-      <h1 className="sr-only">AI usage, {RANGES.find((item) => item.label === label)?.title.toLowerCase()}</h1>
-      <section className="usage-panel" aria-busy={!ranges}>
+      <h1 className="sr-only">{siteTitle}, {RANGES.find((item) => item.label === label)?.title.toLowerCase()}</h1>
+      <section className="usage-panel" aria-busy={ranges === null}>
         <dl>
-          <div><dt>Tokens</dt><dd>{range ? <RollingTokens value={range.tokens} /> : "–"}</dd></div>
-          <div><dt>Sessions</dt><dd>{range ? <RollingNumber value={range.sessions} /> : "–"}</dd></div>
-          <div><dt>Requests</dt><dd>{range ? <RollingNumber value={range.requests} /> : "–"}</dd></div>
+          <div><dt>Tokens</dt><dd>{shown ? <RollingTokens value={shown.tokens} /> : "–"}</dd></div>
+          <div><dt>Sessions</dt><dd>{shown ? <RollingNumber value={shown.sessions} /> : "–"}</dd></div>
+          <div><dt>Requests</dt><dd>{shown ? <RollingNumber value={shown.requests} /> : "–"}</dd></div>
         </dl>
-        <ol>
-          {Array.from({ length: ROWS }, (_, i) => (
-            <ModelRow key={i} index={i} model={models[i]} peak={peak} total={range?.tokens ?? 1} loaded={!!range} />
-          ))}
-        </ol>
+        {empty ? (
+          <div className="usage-empty" role="status">
+            <p>{ranges?.length ? "No usage in this range yet" : "No usage published yet"}</p>
+            <p>
+              {ranges?.length
+                ? "Choose another range or check back after the next publish."
+                : "Totals appear here after the OpenCode plugin publishes your usage."}
+            </p>
+          </div>
+        ) : (
+          <ol>
+            {Array.from({ length: ROWS }, (_, i) => (
+              <ModelRow key={i} index={i} model={models[i]} peak={peak} total={shown?.tokens ?? 1} loaded={!!shown} />
+            ))}
+          </ol>
+        )}
       </section>
       <div className="mt-4 flex items-center justify-center gap-3 text-xs font-medium text-muted-foreground">
         <p className="flex items-center gap-2">
@@ -78,8 +92,12 @@ export function UsagePanel({ initial }: { initial: InitialUsage }) {
             <OpenCodeLogo className="h-[14px] w-[78px]" />
           </a>
         </p>
-        <span aria-hidden="true" className="select-none text-border">|</span>
-        <CopyImageButton range={label} />
+        {hasData ? (
+          <>
+            <span aria-hidden="true" className="select-none text-border">|</span>
+            <CopyImageButton range={label} />
+          </>
+        ) : null}
       </div>
     </div>
   );

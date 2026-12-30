@@ -5,7 +5,7 @@ import { selectRange, useSelectedRange } from "@/lib/selected-range";
 import { type InitialUsage, useUsage } from "@/lib/usage";
 import { cn } from "@/lib/utils";
 
-// The shared site nav, switching the chart in place instead of linking to pages.
+// The shared site nav (Lilt's marketing-nav.tsx), switching the chart in place instead of linking to pages.
 
 const tabClass =
   "relative inline-flex h-8 items-center justify-center whitespace-nowrap px-1 text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground transition-colors duration-200 hover:text-primary aria-pressed:text-foreground";

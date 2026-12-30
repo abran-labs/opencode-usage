@@ -5,6 +5,7 @@ import { Resvg } from "@resvg/resvg-js";
 import { join } from "node:path";
 
 import { compact } from "../src/lib/compact";
+import type { SiteConfig } from "../src/lib/config";
 import { OPENCODE_LOGO } from "../src/lib/opencode-logo";
 import type { UsageRange } from "../src/lib/usage";
 
@@ -19,7 +20,7 @@ const TEXT = "#e4e6ea", MUTED = "#96999d", LINE = "#2d2f33";
 const COLORS = ["#ed6aff", "#a684ff", "#7c86ff", "#51a2ff", "#00d3f2", "#00d5be", "#00bc7d", "#9ae600"];
 const MONO = "JetBrains Mono";
 
-const escape = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const panelBottom = (range: UsageRange) => TOP + STATS + PAD * 2 + ROW * Math.min(MAX_ROWS, range.models.length);
 const height = (range: UsageRange) => panelBottom(range) + 62;
 
@@ -47,7 +48,7 @@ function stars(h: number) {
   }).join("");
 }
 
-function svg(range: UsageRange, title: string) {
+function svg(range: UsageRange, title: string, config: Pick<SiteConfig, "siteTitle" | "siteHost">) {
   const models = range.models.slice(0, MAX_ROWS);
   const peak = models[0]?.[1] ?? 1;
   const h = height(range), bottom = panelBottom(range), rows = TOP + STATS;
@@ -57,8 +58,8 @@ function svg(range: UsageRange, title: string) {
     `<defs><radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="${WIDTH}" cy="0" r="${Math.hypot(WIDTH, h)}"><stop offset="0" stop-color="#28292b"/><stop offset=".4" stop-color="#0f1013"/></radialGradient></defs>`,
     `<rect width="${WIDTH}" height="${h}" fill="url(#glow)"/>`,
     stars(h),
-    `<text x="${LEFT}" y="60" font-family="Inter" font-size="20" font-weight="500" fill="${TEXT}">AI usage<tspan dx="10" font-weight="400" fill="${MUTED}">${escape(title)}</tspan></text>`,
-    text(RIGHT, 60, "usage.example.com", { size: 14, fill: MUTED, anchor: "end" }),
+    `<text x="${LEFT}" y="60" font-family="Inter" font-size="20" font-weight="500" fill="${TEXT}">${escape(config.siteTitle)}<tspan dx="10" font-weight="400" fill="${MUTED}">${escape(title)}</tspan></text>`,
+    text(RIGHT, 60, config.siteHost, { size: 14, fill: MUTED, anchor: "end" }),
     `<path fill="none" stroke="${LINE}" d="M${LEFT + 0.5} ${TOP + 0.5}H${RIGHT - 0.5}V${bottom - 0.5}H${LEFT + 0.5}ZM${LEFT} ${rows - 0.5}H${RIGHT}M${LEFT + third + 0.5} ${TOP}V${rows}M${LEFT + third * 2 + 0.5} ${TOP}V${rows}"/>`,
   ];
 
@@ -95,8 +96,8 @@ function svg(range: UsageRange, title: string) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${h}" viewBox="0 0 ${WIDTH} ${h}">${parts.join("")}</svg>`;
 }
 
-export function renderCard(range: UsageRange, title: string) {
-  return new Resvg(svg(range, title), {
+export function renderCard(range: UsageRange, title: string, config: Pick<SiteConfig, "siteTitle" | "siteHost">) {
+  return new Resvg(svg(range, title, config), {
     fitTo: { mode: "zoom", value: SCALE },
     font: {
       loadSystemFonts: false,

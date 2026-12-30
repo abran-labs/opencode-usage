@@ -1,4 +1,4 @@
-// Keeps https://usage.example.com live: republishes usage totals after requests finish.
+// Republishes usage totals to the configured self-hosted site after requests finish.
 import {spawn} from "node:child_process"
 import {mkdirSync,openSync,closeSync} from "node:fs"
 import {homedir} from "node:os"
