@@ -1,5 +1,6 @@
 import { IconCheck, IconCopy } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
+import { TextMorph } from "torph/react";
 
 import { cardPath, type RangeLabel } from "@/lib/ranges";
 
@@ -38,7 +39,8 @@ export function CopyImageButton({ range }: { range: RangeLabel }) {
       className="inline-flex items-center gap-1.5 text-foreground transition-colors duration-150 hover:text-muted-foreground"
     >
       <Icon className="size-3.5" stroke={1.8} aria-hidden="true" />
-      <span aria-live="polite">{LABELS[state]}</span>
+      <TextMorph duration={300}>{LABELS[state]}</TextMorph>
+      <span className="sr-only" aria-live="polite">{state === "idle" ? "" : LABELS[state]}</span>
     </button>
   );
 }

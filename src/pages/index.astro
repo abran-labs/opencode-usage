@@ -1,0 +1,13 @@
+---
+import { RangeNav } from "@/components/range-nav";
+import { UsagePanel } from "@/components/usage-panel";
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import "@/styles/usage-panel.css";
+---
+
+<BaseLayout>
+  <RangeNav slot="nav" client:load />
+  <main class="mx-auto flex w-full max-w-[900px] flex-1 flex-col justify-center pb-12 pt-8">
+    <UsagePanel client:load />
+  </main>
+</BaseLayout>

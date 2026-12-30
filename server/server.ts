@@ -1,9 +1,9 @@
-// Serves the built site, live usage data, share images and per-range link embeds.
+// Serves the built site, live usage data, share images and the link-preview tags.
 import { join } from "node:path";
 
 import { compact } from "../src/lib/compact";
-import { cardPath, RANGES } from "../src/lib/ranges";
-import { renderCard, type UsageRange } from "./card";
+import { cardPath, DEFAULT_RANGE, RANGES } from "../src/lib/ranges";
+import { CARD_WIDTH, cardHeight, renderCard, type UsageRange } from "./card";
 
 const DIST = process.env.DIST ?? join(import.meta.dir, "../dist");
 const DATA = process.env.DATA ?? "/data/usage.json";
@@ -50,8 +50,8 @@ async function card(url: URL) {
 }
 
 /** Tags for Discord and other link previews. The image URL changes with the numbers, so previews aren't stale. */
-async function embed(path: string) {
-  const info = RANGES.find((range) => range.href === path);
+async function embed() {
+  const info = RANGES.find((range) => range.label === DEFAULT_RANGE);
   const range = info && (await findRange(info.label));
   if (!range) return "";
   const title = `AI usage · ${info.title}`;
@@ -60,13 +60,13 @@ async function embed(path: string) {
   return [
     ["og:type", "website"],
     ["og:site_name", "usage.example.com"],
-    ["og:url", SITE + path],
+    ["og:url", `${SITE}/`],
     ["og:title", title],
     ["og:description", description],
     ["og:image", image],
     ["og:image:type", "image/png"],
-    ["og:image:width", "2400"],
-    ["og:image:height", "1520"],
+    ["og:image:width", String(CARD_WIDTH)],
+    ["og:image:height", String(cardHeight(range))],
     ["og:image:alt", `Bar chart of ${title}`],
     ["twitter:card", "summary_large_image"],
   ].map(([key, value]) => `<meta ${key!.startsWith("og:") ? "property" : "name"}="${key}" content="${escape(value!)}">`).join("");
@@ -75,7 +75,7 @@ async function embed(path: string) {
 async function page(path: string, status = 200) {
   const file = Bun.file(`${DIST}${path === "/404.html" ? path : `${path}index.html`}`);
   if (!(await file.exists())) return undefined;
-  const html = (await file.text()).replace(EMBED, await embed(path));
+  const html = (await file.text()).replace(EMBED, path === "/" ? await embed() : "");
   return new Response(html, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
 }
 
@@ -93,9 +93,6 @@ async function route(request: Request) {
   if (path === "/usage.json") return usage(request);
   if (path.startsWith("/card/")) return card(url);
   if (path.endsWith("/")) return page(path);
-  if (RANGES.some((range) => range.href === `${path}/`)) {
-    return new Response(null, { status: 308, headers: { location: `${path}/` } });
-  }
   return asset(path);
 }
 
