@@ -1,0 +1,94 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+  AbranLabs dark theme tokens, shared with ReBlox, Link Start Express and Lilt.
+  The accent is neutral here so the chart carries the color.
+*/
+@layer base {
+  :root {
+    --background: 224.2 11.0% 6.8%;
+    --foreground: 223.9 12.3% 90.7%;
+    --surface-lowest: 224.2 11.0% 6.8%;
+    --surface-low: 224.1 9.0% 8.5%;
+    --surface: 224.1 9.2% 9.9%;
+    --surface-high: 224.1 6.8% 14.1%;
+    --surface-highest: 224.1 6.5% 15.0%;
+    --surface-bright: 224.1 6.1% 18.9%;
+    --surface-tint: 0 0% 92%;
+    --card: 224.1 9.2% 9.9%;
+    --card-foreground: 223.9 12.3% 90.7%;
+    --popover: 224.2 10.0% 9.0%;
+    --popover-foreground: 223.9 12.3% 90.7%;
+    --primary: 0 0% 92%;
+    --primary-container: 0 0% 70%;
+    --primary-foreground: 0 0% 9%;
+    --secondary: 224.1 6.5% 15.0%;
+    --secondary-foreground: 223.9 8.2% 86.2%;
+    --muted: 224.1 6.8% 14.1%;
+    --muted-foreground: 224.0 3.5% 60.3%;
+    --accent: 224.1 6.5% 15.0%;
+    --accent-foreground: 223.9 12.3% 90.7%;
+    --tertiary: 193.9 40.8% 54.3%;
+    --tertiary-foreground: 225 11.7% 6.7%;
+    --destructive: 3.0 59.3% 60.4%;
+    --destructive-foreground: 223.9 34.1% 98.3%;
+    --border: 224.1 6.1% 18.9%;
+    --input: 224.1 6.3% 18.0%;
+    --ring: 0 0% 92%;
+    --success: 193.9 40.8% 54.3%;
+    --success-foreground: 220 33.8% 98.2%;
+    --warning: 47.9 95.8% 53.1%;
+    --warning-foreground: 225 11.7% 6.7%;
+    --info: 243.1 43.1% 73.1%;
+    --info-foreground: 225 11.7% 6.7%;
+    --radius: 0.625rem;
+    color-scheme: dark;
+  }
+
+  html {
+    @apply bg-background;
+    scrollbar-gutter: stable;
+    /* Use the supplied font faces instead of synthesized bold/italic glyphs. */
+    font-synthesis: none;
+  }
+
+  body {
+    @apply min-h-screen bg-background font-sans text-foreground;
+    background: radial-gradient(
+      circle at top right,
+      color-mix(in oklab, hsl(var(--primary)) 14%, hsl(var(--background))) 0%,
+      hsl(var(--background)) 40%
+    );
+  }
+
+  ::selection {
+    background-color: hsl(var(--primary) / 0.28);
+    color: hsl(var(--foreground));
+  }
+
+  .stars-background {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: auto;
+    left: 0;
+    width: 100%;
+    height: 100vh;
+    pointer-events: none;
+    z-index: 0;
+    opacity: var(--stars-background-opacity, 0.56);
+    transition: opacity 200ms ease;
+  }
+
+  @supports (height: 100lvh) {
+    .stars-background {
+      height: 100lvh;
+    }
+  }
+
+  .stars-background.is-dimmed {
+    opacity: 0;
+  }
+}

@@ -1,0 +1,70 @@
+---
+import textFonts from "@/styles/fonts.css?url";
+import { MarketingFooter } from "@/components/marketing/marketing-footer";
+import { StarsBackground } from "@/components/marketing/stars-background";
+import { resolveConfig } from "@/lib/config";
+import "@/styles/globals.css";
+
+interface Props {
+  readonly title?: string | undefined;
+}
+
+const { title } = Astro.props;
+const config = Astro.locals.config ?? resolveConfig();
+const pageTitle = title ? `${config.siteTitle} | ${title}` : config.siteTitle;
+---
+
+<!doctype html>
+<html lang="en" class="dark" style="background-color: #0f1013">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0f1013" />
+    <link rel="icon" href="/favicon.png" type="image/png" sizes="128x128" />
+    <link rel="apple-touch-icon" href="/icon.png" />
+    <link id="text-fonts" rel="stylesheet" href={textFonts} />
+    <script is:inline>
+      // A classic script waits for the preceding stylesheet. Even with inline WOFF2,
+      // CSS faces decode asynchronously; Firefox laid out code with fallback metrics
+      // on its first frame. Binary FontFace construction registers decoded faces now.
+      for (const rule of document.getElementById("text-fonts").sheet?.cssRules ?? []) {
+        if (!(rule instanceof CSSFontFaceRule)) continue;
+        const src = rule.style.getPropertyValue("src").match(/base64,([A-Za-z0-9+/=]+)/);
+        if (!src) continue;
+        const get = (key) => rule.style.getPropertyValue(key);
+        const bytes = Uint8Array.from(atob(src[1]), (c) => c.charCodeAt(0));
+        document.fonts.add(new FontFace(get("font-family"), bytes, {
+          weight: get("font-weight"), style: get("font-style") || "normal",
+          unicodeRange: get("unicode-range"),
+        }));
+      }
+    </script>
+    <title>{pageTitle}</title>
+    <!-- server/server.ts swaps this for live link-preview tags. -->
+    <meta name="usage-embed" />
+    {config.umami ? (
+      <script
+        is:inline
+        defer
+        src={`${config.umami.url}/stats.js`}
+        data-website-id={config.umami.websiteId}
+        data-host-url={config.umami.url}
+        data-domains={config.siteDomain || undefined}></script>
+    ) : null}
+  </head>
+  <body class="relative font-sans">
+    <StarsBackground client:load />
+    <div class="relative flex min-h-dvh flex-col">
+      <header class="pointer-events-none relative z-[2] px-4 pt-6">
+        <div class="pointer-events-auto relative mx-auto grid h-10 w-full max-w-[1120px] grid-cols-[1fr_auto] items-center gap-4">
+          <slot name="nav" />
+        </div>
+      </header>
+      <div class="relative z-[1] flex flex-1 flex-col px-4 pt-4">
+        <slot />
+      </div>
+      <MarketingFooter client:load navLinks={[]} />
+    </div>
+  </body>
+</html>

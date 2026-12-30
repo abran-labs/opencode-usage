@@ -1,0 +1,12 @@
+node_modules
+dist
+.astro
+data/
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+plugin/settings.json
+plugin/gui/site.json
+usage.json

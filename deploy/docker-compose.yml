@@ -1,0 +1,25 @@
+# OpenCode usage page: built Astro site plus the usage.json the plugin publishes.
+# Settings come from deploy/.env (copy deploy/.env.example); relative DATA_DIR resolves from this directory.
+name: usage
+services:
+  usage-web:
+    image: usage-web:local
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        SITE_URL: ${SITE_URL:-http://localhost:8805}
+        DISPLAY_NAME: ${DISPLAY_NAME:-}
+        UMAMI_URL: ${UMAMI_URL:-}
+        UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-}
+    container_name: usage-web
+    environment:
+      SITE_URL: ${SITE_URL:-http://localhost:8805}
+      DISPLAY_NAME: ${DISPLAY_NAME:-}
+      UMAMI_URL: ${UMAMI_URL:-}
+      UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-}
+    ports:
+      - 127.0.0.1:8805:8080
+    volumes:
+      - ${DATA_DIR:-../data}:/data:ro
+    restart: unless-stopped

@@ -1,0 +1,14 @@
+{
+  "name": "usage-server",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/abran-labs/opencode-usage.git",
+    "directory": "server"
+  },
+  "dependencies": {
+    "@resvg/resvg-js": "^2.6.2"
+  }
+}
