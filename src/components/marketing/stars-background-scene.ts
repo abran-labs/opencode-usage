@@ -89,7 +89,15 @@ const getStarSpawnAlpha = (
   return easeOutCubic(elapsed / STAR_SPAWN_FADE_MS);
 };
 
-const randomBetween = (min: number, max: number) => min + Math.random() * (max - min);
+// Same seed for every field, so a refresh shows the same sky.
+const STAR_SEED = 7;
+let seed = STAR_SEED;
+const random = () => {
+  seed = (seed * 48271) % 2147483647;
+  return seed / 2147483647;
+};
+
+const randomBetween = (min: number, max: number) => min + random() * (max - min);
 
 const hexToRgba = (value: string, alpha: number) => {
   const hex = value.replace("#", "").trim();
@@ -215,12 +223,12 @@ const createStar = (
   distanceRange: { readonly min: number; readonly max: number }
 ): Star => {
   const { min, max } = distanceRange;
-  const angle = Math.random() * Math.PI * 2;
+  const angle = random() * Math.PI * 2;
   const distance = Math.sqrt(randomBetween(min * min, max * max));
-  const toneRoll = Math.random();
-  const radiusRoll = Math.random();
-  const opacityRoll = Math.random();
-  const shouldTwinkle = generation.allStarsTwinkle || Math.random() < generation.twinkleProbability;
+  const toneRoll = random();
+  const radiusRoll = random();
+  const opacityRoll = random();
+  const shouldTwinkle = generation.allStarsTwinkle || random() < generation.twinkleProbability;
 
   return {
     angle,
@@ -229,7 +237,7 @@ const createStar = (
     baseY: Math.sin(angle) * distance,
     distance,
     radius: radiusRoll < 0.78 ? randomBetween(0.45, 0.9) : radiusRoll < 0.97 ? randomBetween(0.9, 1.35) : randomBetween(1.35, 1.7),
-    spawnDelayMs: Math.random() * STAR_SPAWN_SPREAD_MS,
+    spawnDelayMs: random() * STAR_SPAWN_SPREAD_MS,
     tone: toneRoll < 0.7 ? palette.foreground : toneRoll < 0.92 ? palette.muted : palette.primary,
     twinkleOffset: randomBetween(0, Math.PI * 2),
     twinkleSpeed: shouldTwinkle ? randomBetween(generation.minTwinkleSpeed, generation.maxTwinkleSpeed) : null
@@ -254,6 +262,7 @@ export const generateStars = ({ width, height, palette, generation }: StarFieldS
   };
   const spec: StarFieldSpec = { width, height, palette: opaquePalette, generation };
 
+  seed = STAR_SEED;
   return Array.from({ length: count }, () => createStar(spec, distanceRange));
 };
 

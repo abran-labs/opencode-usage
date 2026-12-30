@@ -6,7 +6,7 @@ import { OpenCodeLogo } from "@/components/opencode-logo";
 import { RollingNumber, RollingTokens } from "@/components/rolling-number";
 import { RANGES } from "@/lib/ranges";
 import { useSelectedRange } from "@/lib/selected-range";
-import { type UsageRange, useUsage } from "@/lib/usage";
+import { type InitialUsage, type UsageRange, useUsage } from "@/lib/usage";
 
 const ROWS = 8;
 const COLORS = ["#ed6aff", "#a684ff", "#7c86ff", "#51a2ff", "#00d3f2", "#00d5be", "#00bc7d", "#9ae600"];
@@ -42,9 +42,9 @@ function ModelRow({ index, model, peak, total, loaded }: ModelRowProps) {
   );
 }
 
-export function UsagePanel() {
-  const label = useSelectedRange();
-  const ranges = useUsage();
+export function UsagePanel({ initial }: { initial: InitialUsage }) {
+  const label = useSelectedRange(initial.range);
+  const ranges = useUsage(initial.usage);
   const range = ranges?.find((item) => item.label === label);
   const models = range?.models.slice(0, ROWS) ?? [];
   const peak = models[0]?.[1] ?? 1;

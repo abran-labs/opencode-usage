@@ -1,10 +1,11 @@
-// Serves the built site, live usage data, share images and the link-preview tags.
+// Renders the page with live numbers and serves the built site, live usage data, share images and the link-preview tags.
 import { join } from "node:path";
 
 import { cardPath, DEFAULT_RANGE, RANGES } from "../src/lib/ranges";
 import { CARD_WIDTH, cardHeight, renderCard, type UsageRange } from "./card";
 
 const DIST = process.env.DIST ?? join(import.meta.dir, "../dist");
+const { app } = await import(`${DIST}/server/entry.mjs`);
 const DATA = process.env.DATA ?? "/data/usage.json";
 const SITE = "https://usage.example.com";
 const EMBED = /<meta name="usage-embed"[^>]*>/;
@@ -13,13 +14,15 @@ const cards = new Map<string, { version: string; png: Uint8Array }>();
 const hash = (text: string) => Bun.hash(text).toString(36);
 const escape = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
-async function findRange(label: string): Promise<UsageRange | undefined> {
+async function readRanges(): Promise<UsageRange[] | undefined> {
   try {
-    return (await Bun.file(DATA).json()).ranges.find((range: UsageRange) => range.label === label);
+    return (await Bun.file(DATA).json()).ranges;
   } catch {
     return undefined;
   }
 }
+
+const findRange = async (label: string) => (await readRanges())?.find((range) => range.label === label);
 
 async function usage(request: Request) {
   const text = await Bun.file(DATA).text();
@@ -68,15 +71,19 @@ async function embed() {
   ].map(([key, value]) => `<meta ${key!.startsWith("og:") ? "property" : "name"}="${key}" content="${escape(value!)}">`).join("");
 }
 
-async function page(path: string, status = 200) {
-  const file = Bun.file(`${DIST}${path === "/404.html" ? path : `${path}index.html`}`);
-  if (!(await file.exists())) return undefined;
-  const html = (await file.text()).replace(EMBED, path === "/" ? await embed() : "");
-  return new Response(html, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
+const HTML = { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-cache" };
+
+async function home(request: Request) {
+  const response: Response = await app.render(request, { locals: { usage: await readRanges() } });
+  const tags = await embed();
+  return new Response((await response.text()).replace(EMBED, () => tags), { status: response.status, headers: HTML });
 }
 
+const notFound = async () =>
+  new Response((await Bun.file(`${DIST}/client/404.html`).text()).replace(EMBED, ""), { status: 404, headers: HTML });
+
 async function asset(path: string) {
-  const file = Bun.file(DIST + path);
+  const file = Bun.file(`${DIST}/client${path}`);
   if (!(await file.exists())) return undefined;
   return new Response(file, {
     headers: { "cache-control": path.startsWith("/_astro/") ? "public, max-age=31536000, immutable" : "no-cache" },
@@ -88,14 +95,14 @@ async function route(request: Request) {
   const path = url.pathname;
   if (path === "/usage.json") return usage(request);
   if (path.startsWith("/card/")) return card(url);
-  if (path.endsWith("/")) return page(path);
+  if (path === "/") return home(request);
   return asset(path);
 }
 
 Bun.serve({
   port: Number(process.env.PORT ?? 8080),
   async fetch(request) {
-    const response = (await route(request)) ?? (await page("/404.html", 404)) ?? new Response("Not found", { status: 404 });
+    const response = (await route(request)) ?? (await notFound());
     response.headers.set("x-content-type-options", "nosniff");
     response.headers.set("referrer-policy", "strict-origin-when-cross-origin");
     return response;

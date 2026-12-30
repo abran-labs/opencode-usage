@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 import { RANGES } from "@/lib/ranges";
 import { selectRange, useSelectedRange } from "@/lib/selected-range";
-import { useUsage } from "@/lib/usage";
+import { type InitialUsage, useUsage } from "@/lib/usage";
 import { cn } from "@/lib/utils";
 
 // The shared site nav, switching the chart in place instead of linking to pages.
@@ -13,9 +13,9 @@ const tabClass =
 const underlineClass =
   "pointer-events-none absolute bottom-1 h-px rounded-full bg-primary shadow-[0_0_10px_color-mix(in_srgb,hsl(var(--primary))_70%,transparent),0_0_22px_color-mix(in_srgb,hsl(var(--primary))_35%,transparent)]";
 
-export function RangeNav() {
-  const selected = useSelectedRange();
-  const hasYears = useUsage()?.some((range) => range.label === "5 years") ?? false;
+export function RangeNav({ initial }: { initial: InitialUsage }) {
+  const selected = useSelectedRange(initial.range);
+  const hasYears = useUsage(initial.usage)?.some((range) => range.label === "5 years") ?? false;
   const ranges = RANGES.filter((range) => range.label !== "5 years" || hasYears);
   const rowRef = useRef<HTMLDivElement>(null);
   const [bar, setBar] = useState<{ left: number; width: number } | null>(null);

@@ -25,6 +25,9 @@ type StarBackgroundProps = {
   readonly twinkleProbability?: number;
 };
 
+// The fade-in plays once per tab, not on every refresh.
+const INTRO_KEY = "stars-intro";
+
 const getPointerPrecision = (): PointerPrecision => (window.matchMedia("(pointer: coarse)").matches ? "coarse" : "fine");
 
 const toResizeSnapshot = (scene: Scene): StarFieldResizeSnapshot => ({
@@ -94,7 +97,7 @@ export function StarsBackground({
         return;
       }
       lastFrame = timestamp;
-      paint(timestamp);
+      paint(performance.timeOrigin + timestamp);
       if (reducedMotionRef.current) {
         // Rotation and twinkle are both disabled under reduced motion, so the field is a
         // still image. Hold the last painted frame instead of redrawing it every vsync.
@@ -163,7 +166,8 @@ export function StarsBackground({
         width
       };
       const regenerateStars = shouldRegenerateStarField(toResizeSnapshot(previousScene), nextSnapshot, getPointerPrecision());
-      const now = performance.now();
+      // Wall-clock time, so the slow rotation carries on across refreshes.
+      const now = performance.timeOrigin + performance.now();
 
       // Assigning width/height reallocates and clears the backing store, so only do it when
       // the pixel dimensions actually changed. ResizeObserver fires on observe() and on any
@@ -178,7 +182,8 @@ export function StarsBackground({
 
       const fieldWidth = regenerateStars ? width : previousScene.fieldWidth;
       const fieldHeight = regenerateStars ? height : previousScene.fieldHeight;
-      const playIntro = regenerateStars && previousScene.stars.length === 0 && !reducedMotionRef.current;
+      const playIntro = regenerateStars && previousScene.stars.length === 0 && !reducedMotionRef.current && !sessionStorage.getItem(INTRO_KEY);
+      if (playIntro) sessionStorage.setItem(INTRO_KEY, "1");
 
       sceneRef.current = {
         canvasHeight: height,

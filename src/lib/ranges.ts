@@ -11,5 +11,7 @@ export type RangeLabel = (typeof RANGES)[number]["label"];
 
 export const DEFAULT_RANGE: RangeLabel = "30 days";
 
+export const RANGE_COOKIE = "range";
+
 /** The shareable image for a range, drawn by server/. */
 export const cardPath = (label: string) => `/card/${label.toLowerCase().replace(" ", "-")}.png`;
