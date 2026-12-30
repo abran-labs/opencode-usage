@@ -11,7 +11,7 @@ const { range } = Astro.props;
 ---
 
 <BaseLayout title={range.href === "/" ? undefined : range.title}>
-  <main class="flex-1 pb-16 pt-8 md:pt-12">
+  <main class="mx-auto flex w-full max-w-[900px] flex-1 flex-col justify-center pb-12 pt-8">
     <UsagePanel client:load transition:persist="usage-panel" range={range.label} />
   </main>
 </BaseLayout>

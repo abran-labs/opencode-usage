@@ -8,3 +8,6 @@ export const RANGES = [
 ] as const;
 
 export type RangeLabel = (typeof RANGES)[number]["label"];
+
+/** The shareable image for a range, drawn by server/. */
+export const cardPath = (label: string) => `/card/${label.toLowerCase().replace(" ", "-")}.png`;

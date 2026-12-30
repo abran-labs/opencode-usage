@@ -12,8 +12,8 @@ interface Props {
   readonly description?: string | undefined;
 }
 
-const { title, description = "The AI models I use most in OpenCode, live." } = Astro.props;
-const pageTitle = title ? `Usage | ${title}` : "Usage";
+const { title, description = "The AI models I use most, live." } = Astro.props;
+const pageTitle = title ? `AI usage | ${title}` : "AI usage";
 const pathname = Astro.url.pathname;
 ---
 
@@ -46,6 +46,8 @@ const pathname = Astro.url.pathname;
       }
     </script>
     <title>{pageTitle}</title>
+    <!-- server/server.ts swaps this for live link-preview tags. -->
+    <meta name="usage-embed" />
     <script
       is:inline
       defer
