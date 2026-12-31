@@ -1,7 +1,7 @@
 # OpenCode Usage
 
 A self-hosted page showing one person's live OpenCode usage, with an OpenCode V2 plugin that publishes totals from
-OpenCode's database and a `/stats` command for OpenCode Desktop and the TUI. MIT licensed; public repo at
+OpenCode's database and an image-only `/stats` command for OpenCode Desktop and the TUI. MIT licensed; public repo at
 https://github.com/abran-labs/opencode-usage.
 
 ## Rules
@@ -44,15 +44,19 @@ Runs on the user's machine beside OpenCode V2, not on the site host. Needs Bash 
   `user@host:/absolute/path` over key-based SSH (`BatchMode=yes`). `--print` shows the payload without publishing;
   `--force` publishes a payload that looks unchanged. Counts match `opencode stats`.
 - `install.sh --url URL --target TARGET`: needs python3. Copies `package.json`, `publish.py`, `index.js`, `stats.js` and
-  `gui/` to `~/.config/opencode/local-plugins/usage-live`, writes `settings.json` and `gui/site.json` beside it, enables
-  the plugin in the OpenCode config (preserving JSONC) and publishes once if the database exists. On update, omit both
-  options to reuse the saved URL and target; each update replaces the installed `gui/` folder.
-- `stats.js`: the TUI part, `/stats [range]`, showing the site's stats image, totals and link with a text-dialog
-  fallback when the client cannot show images.
-- `gui/`: the Desktop part, `/stats [range]`, using the experimental GUI plugin API (`plugin.toml` `contract = "1.22"`,
-  `capabilities = ["network"]`, `entry = "init.js"`, CommonJS with `@opencode/plugin` + `@opencode/ui`). It reads
-  `gui/site.json` for the site URL. Desktop asks the user to enable the plugin and allow network before first run, and
-  again after any file changes (approval is tied to the files' SHA-256).
+  `gui/` to `~/.config/opencode/local-plugins/usage-live`, or to `usage-live-v2` when that folder exists or is listed in
+  the OpenCode config (avoids a stale Bun package cache on V2); it keeps the active folder on updates and reads its
+  `settings.json` (falling back to `usage-live/settings.json` when `usage-live-v2` has none). Writes `settings.json` and
+  `gui/site.json` beside the plugin, enables it in the OpenCode config (preserving JSONC, no duplicate entry) and
+  publishes once if the database exists. On update, omit both options to reuse the saved URL and target; each update
+  replaces the installed `gui/` folder.
+- `stats.js`: the TUI part, `/stats [range]` titled and described "Show usage stats", showing only the site's stats
+  image, with a text-dialog fallback when the client cannot show images.
+- `gui/`: the Desktop part, `/stats [range]` titled and described "Show usage stats", showing only the stats image and
+  using the experimental GUI plugin API (`plugin.toml` `contract = "1.22"`, `capabilities = ["network"]`, `entry =
+  "init.js"`, CommonJS with `@opencode/plugin` + `@opencode/ui`). It reads `gui/site.json` for the site URL. Desktop asks
+  the user to enable the plugin and allow network before first run, and again after any file changes (approval is tied
+  to the files' SHA-256).
 - `/stats` sends no model request. Ranges: `1 day`, `7 days`, `30 days`, `5 years`, `all time`.
 - Errors: `~/.cache/opencode-usage/last-error.log` on the user's machine. There is no uninstall flag: remove the config
   entry and plugin folder, or stop Compose on the server; `usage.json` and OpenCode's database stay.
