@@ -4,7 +4,8 @@ set -euo pipefail
 
 SOURCE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
-PLUGIN="$CONFIG_DIR/local-plugins/usage-live"
+SELECTION="$(mktemp)"
+trap 'rm -f "$SELECTION"' EXIT
 DB="$HOME/.local/share/opencode/opencode.db"
 
 usage() {
@@ -33,12 +34,12 @@ done
 
 command -v python3 >/dev/null || { echo "python3 is missing." >&2; exit 1; }
 
-python3 - "$SOURCE" "$CONFIG_DIR" "$PLUGIN" "$URL_SET" "$URL" "$TARGET_SET" "$TARGET" <<'PY'
+python3 - "$SOURCE" "$CONFIG_DIR" "$SELECTION" "$URL_SET" "$URL" "$TARGET_SET" "$TARGET" <<'PY'
 import json, os, re, shutil, stat, sys, tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
-source, folder, plugin_dir, url_set, url, target_set, target = sys.argv[1:8]
-source, folder, plugin_dir = Path(source), Path(folder), Path(plugin_dir)
+source, folder, selection, url_set, url, target_set, target = sys.argv[1:8]
+source, folder, selection = Path(source), Path(folder), Path(selection)
 TOKEN = re.compile(r'\s+|//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|[\[\]{}:,]|[^\s\[\]{}:,"/]+|/|.', re.S)
 def fail(message):
     sys.exit(message)
@@ -217,15 +218,49 @@ def enable(config_path):
 for name in ("package.json", "publish.py", "index.js"):
     if not (source / name).is_file():
         fail(f"Missing {source / name}.")
+legacy_dir = folder / "local-plugins" / "usage-live"
+v2_dir = folder / "local-plugins" / "usage-live-v2"
+config = next((folder / name for name in ("opencode.jsonc", "opencode.json") if (folder / name).exists()), None)
+def listed_plugins(path):
+    if path is None:
+        return set()
+    try:
+        text = path.read_text(encoding="utf-8")
+        if text.startswith("\ufeff"):
+            text = text[1:]
+        data, _ = parse(text)
+    except (OSError, ValueError):
+        return set()
+    plugins = data.get("plugins") if isinstance(data, dict) else None
+    if not isinstance(plugins, list):
+        return set()
+    names = set()
+    for item in plugins:
+        if isinstance(item, str):
+            names.add(item)
+        elif isinstance(item, dict) and isinstance(item.get("package"), str):
+            names.add(item["package"])
+    return names
+listed = listed_plugins(config)
+if str(v2_dir) in listed:
+    plugin_dir = v2_dir
+elif str(legacy_dir) in listed:
+    plugin_dir = legacy_dir
+elif v2_dir.exists():
+    plugin_dir = v2_dir
+else:
+    plugin_dir = legacy_dir
+selection.write_text(str(plugin_dir))
 saved_path = plugin_dir / "settings.json"
 saved = {}
-if saved_path.exists():
+saved_from = next((path for path in (saved_path, legacy_dir / "settings.json" if plugin_dir == v2_dir else None) if path and path.exists()), None)
+if saved_from is not None:
     try:
-        saved = json.loads(saved_path.read_text())
+        saved = json.loads(saved_from.read_text())
     except (OSError, ValueError) as exc:
-        fail(f"Cannot read {saved_path}: {exc}")
+        fail(f"Cannot read {saved_from}: {exc}")
     if not isinstance(saved, dict):
-        fail(f"{saved_path} must contain a JSON object.")
+        fail(f"{saved_from} must contain a JSON object.")
 if url_set != "1":
     url = saved.get("url")
     if not url:
@@ -249,7 +284,6 @@ if (source / "gui").is_dir():
 replace(saved_path, json.dumps({"url": url, "target": target}, indent=2) + "\n")
 replace(plugin_dir / "gui" / "site.json", json.dumps({"url": url}, indent=2) + "\n")
 copy_file("index.js")
-config = next((folder / name for name in ("opencode.jsonc", "opencode.json") if (folder / name).exists()), None)
 if config is None:
     config = folder / "opencode.jsonc"
     replace(config, json.dumps({"$schema": "https://opencode.ai/config.json", "plugins": [str(plugin_dir)]}, indent=2) + "\n", 0o600)
@@ -258,6 +292,7 @@ else:
     enable(config)
 PY
 
+PLUGIN="$(cat "$SELECTION")"
 TARGET="$(python3 - "$PLUGIN/settings.json" <<'PY'
 import json, sys
 print(json.load(open(sys.argv[1]))["target"])

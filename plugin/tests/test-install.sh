@@ -61,6 +61,42 @@ expect_fail() {
 plugin_dir() { echo "$HOME_DIR/.config/opencode/local-plugins/usage-live"; }
 config_path() { echo "$HOME_DIR/.config/opencode/opencode.jsonc"; }
 
+test_active_v2_install() {
+  fresh_home activev2
+  mkdir -p "$HOME_DIR/.config/opencode/local-plugins/usage-live" \
+    "$HOME_DIR/.config/opencode/local-plugins/usage-live-v2" "$WORK/activev2"
+  local legacy="$HOME_DIR/.config/opencode/local-plugins/usage-live"
+  local v2="$HOME_DIR/.config/opencode/local-plugins/usage-live-v2"
+  local config="$HOME_DIR/.config/opencode/opencode.jsonc"
+  local old_target="$WORK/activev2/old.json" new_target="$WORK/activev2/new.json"
+  printf '{"url": "https://legacy.example.com", "target": "%s"}\n' "$old_target" > "$legacy/settings.json"
+  printf '{"url": "https://usage.example.com", "target": "%s"}\n' "$old_target" > "$v2/settings.json"
+  printf '{"plugins": ["%s"]}\n' "$v2" > "$config"
+  local before_legacy
+  before_legacy="$(sha256sum "$legacy/settings.json" | cut -d' ' -f1)"
+  run_install >"$WORK/out"
+  grep -q "Already enabled" "$WORK/out" || { cat "$WORK/out" >&2; exit 1; }
+  [ -f "$v2/package.json" ] && [ -f "$v2/stats.js" ] && [ -f "$v2/gui/plugin.toml" ] || { echo "active v2 not updated" >&2; exit 1; }
+  [ ! -e "$legacy/package.json" ] || { echo "inactive legacy install modified" >&2; exit 1; }
+  [ "$before_legacy" = "$(sha256sum "$legacy/settings.json" | cut -d' ' -f1)" ] || { echo "legacy settings changed" >&2; exit 1; }
+  python3 - "$config" "$v2" "$v2/settings.json" "$old_target" <<'PY'
+import json, sys
+from pathlib import Path
+data = json.loads(Path(sys.argv[1]).read_text())
+assert data["plugins"] == [sys.argv[2]], data
+assert json.loads(Path(sys.argv[3]).read_text()) == {"url": "https://usage.example.com", "target": sys.argv[4]}
+PY
+  run_install --url http://localhost:8805 --target "$new_target" >/dev/null
+  python3 - "$v2/settings.json" "$legacy/settings.json" "$new_target" "$old_target" <<'PY'
+import json, sys
+from pathlib import Path
+v2, legacy, new, old = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4]
+assert json.loads(v2.read_text()) == {"url": "http://localhost:8805", "target": new}
+assert json.loads(legacy.read_text()) == {"url": "https://legacy.example.com", "target": old}
+PY
+  echo "ok active v2 install"
+}
+
 test_fresh_install() {
   fresh_home fresh
   local target="$WORK/fresh/data/usage.json"
@@ -406,6 +442,7 @@ PY
 }
 
 test_fresh_install
+test_active_v2_install
 test_jsonc_symlink_modes_and_updates
 test_jsonc_shapes
 test_validation
