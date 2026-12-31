@@ -76,9 +76,11 @@ bash plugin/install.sh --url https://usage.example.com --target "user@server:$TA
 
 ## `/stats`
 
-`/stats [range]` (shown as "Show usage stats") displays only the stats image in OpenCode Desktop or the TUI, without sending a model request. Ranges: `1 day`, `7 days`, `30 days` (default), `5 years`, `all time`; aliases `1d`, `7d`, `30d`, `5y`, `all`. `5 years` is published once there is that much history; unknown ranges show the accepted list.
+`/stats` (shown as "Show usage stats") displays the last 30 days in OpenCode Desktop or the TUI without sending a model request. `/stats-range <range>` changes the range: `1 day`, `7 days`, `30 days`, `5 years`, `all time`; aliases `1d`, `7d`, `30d`, `5y`, `all`. `/stats` takes no range, and `/stats 7d` may go through as a model prompt; use `/stats-range 7d`. `5 years` is published once there is that much history; unknown ranges show the accepted list.
 
-The Desktop GUI plugin is experimental: OpenCode asks the user to enable it and allow network access, and asks again whenever the plugin files change (approval is tied to their SHA-256, so every update). Ask the user to approve these prompts. Terminals that cannot display images show a text fallback.
+In OpenCode Desktop the image appears inline under the latest assistant reply, or above the composer when there is no assistant reply; a repeated call in the same turn replaces it, and it is local display of current site data, not added to the transcript. In the TUI it appears inline above the composer and is cleared by Esc or the next turn; on the home screen it opens a dialog instead. Terminals that cannot display images show a text fallback with the link.
+
+The Desktop GUI plugin is experimental: OpenCode asks the user to enable it and allow network access, and asks again whenever the plugin files change (approval is tied to their SHA-256, so every update). Ask the user to approve these prompts.
 
 ## Checks
 
@@ -108,7 +110,7 @@ python3 "$PLUGIN_DIR/publish.py" --force   # publish once now
 - Confirm the target is recent: locally `ls -l "$HOME/opencode-usage/data/usage.json"`; remotely `ssh user@server "ls -l $TARGET_PATH"` (the actual `DATA_DIR/usage.json` path). Then recheck `/usage.json`.
 - Confirm `$PLUGIN_DIR/` holds `settings.json`, `publish.py`, `index.js`, `stats.js` and `gui/`, and that the same path is in `"plugins"` in `~/.config/opencode/opencode.json(c)`.
 - Publish failures are logged to `~/.cache/opencode-usage/last-error.log`; counts match `opencode stats`.
-- Use `/reload` in OpenCode (changes also apply live), then confirm `/stats` and `/stats 7d` in the TUI or Desktop show the stats image; if `/stats` is still missing after `/reload`, see Update.
+- Use `/reload` in OpenCode (changes also apply live), then confirm `/stats` and `/stats-range 7d` in the TUI or Desktop show the stats image; if `/stats` is still missing after `/reload`, see Update.
 
 ## Update
 
