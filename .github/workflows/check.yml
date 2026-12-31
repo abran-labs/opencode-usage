@@ -1,0 +1,99 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Plugin installer tests
+        run: bash plugin/tests/test-install.sh
+      - name: Local setup and site smoke test
+        run: |
+          set -euo pipefail
+          home="$(mktemp -d)"
+          trap 'rm -rf "$home"' EXIT
+          export HOME="$home"
+          export XDG_CONFIG_HOME="$home/.config"
+          export XDG_DATA_HOME="$home/.local/share"
+          export XDG_CACHE_HOME="$home/.cache"
+
+          # Synthetic OpenCode database: real publisher schema, with private markers that must not leak.
+          python3 - <<'PY'
+          import json, sqlite3, time
+          from pathlib import Path
+
+          db_path = Path.home() / ".local/share/opencode/opencode.db"
+          db_path.parent.mkdir(parents=True, exist_ok=True)
+          db = sqlite3.connect(db_path)
+          db.executescript("""
+          create table session_v2 (id text, parent_id text, time_created integer);
+          create table session_message (id integer primary key, session_id text, type text, time_created integer, data text);
+          """)
+          now = int(time.time() * 1000)
+          db.execute("insert into session_v2 values (?, ?, ?)", ("SESSION_SECRET_1", None, 0))
+          db.execute("insert into session_v2 values (?, ?, ?)", ("SESSION_SECRET_2", "SESSION_SECRET_1", 0))
+          rows = [
+              ("SESSION_SECRET_1", "claude-sonnet-4-5", 100, 0),
+              ("SESSION_SECRET_1", "deepseek-v4.1-flash", 200, 1),
+              ("SESSION_SECRET_2", "openrouter/anthropic/claude-sonnet-4-5", 50, 2),
+          ]
+          for session, model, tokens, offset in rows:
+              data = {
+                  "model": {"id": model, "providerID": "PROVIDER_SECRET", "name": "TITLE_SECRET"},
+                  "tokens": {"input": tokens, "output": 0, "reasoning": 0, "cache": {"read": 0, "write": 0}},
+                  "project": "PROJECT_SECRET",
+                  "title": "TITLE_SECRET",
+              }
+              db.execute(
+                  "insert into session_message (session_id, type, time_created, data) values (?, ?, ?, ?)",
+                  (session, "assistant", now - offset, json.dumps(data)),
+              )
+          db.commit()
+          db.close()
+          PY
+
+          bash setup.sh
+
+          curl -fsS http://127.0.0.1:8805/ -o "$home/page.html"
+          curl -fsS http://127.0.0.1:8805/usage.json -o "$home/usage.json"
+          curl -fsS http://127.0.0.1:8805/card/30-days.png -o "$home/card.png"
+
+          python3 - "$home/page.html" "$home/usage.json" "$home/card.png" <<'PY'
+          import json, sys
+          from pathlib import Path
+
+          page, usage, card = (Path(arg) for arg in sys.argv[1:])
+          html = page.read_text()
+          assert "<html" in html.lower(), "page is not HTML"
+          raw = usage.read_text()
+          for secret in ("PROJECT_SECRET", "PROVIDER_SECRET", "TITLE_SECRET", "SESSION_SECRET"):
+              assert secret not in raw, secret
+          data = json.loads(raw)
+          assert set(data) == {"ranges"}, data.keys()
+          ranges = {item["label"]: item for item in data["ranges"]}
+          assert list(ranges) == ["1 day", "7 days", "30 days", "All time"], list(ranges)
+          for item in data["ranges"]:
+              assert set(item) == {"label", "tokens", "sessions", "requests", "models"}, item
+              for model in item["models"]:
+                  assert isinstance(model, list) and len(model) == 2, model
+                  assert isinstance(model[0], str) and isinstance(model[1], int), model
+                  assert "/" not in model[0], model
+          all_time = ranges["All time"]
+          assert all_time["tokens"] == 350, all_time
+          assert all_time["sessions"] == 1, all_time
+          assert all_time["requests"] == 3, all_time
+          assert all_time["models"] == [["DeepSeek V4.1 Flash", 200], ["Claude Sonnet 4.5", 150]], all_time
+          card_bytes = card.read_bytes()
+          assert card_bytes.startswith(b"\x89PNG\r\n\x1a\n"), "card is not a PNG"
+          assert len(card_bytes) > 1000, len(card_bytes)
+          print("page, usage.json and 30-days card verified")
+          PY
