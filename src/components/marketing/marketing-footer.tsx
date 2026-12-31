@@ -49,7 +49,7 @@ export function MarketingFooter({ navLinks, socials = [] }: MarketingFooterProps
       <div className="mx-auto h-px w-full max-w-[1120px] bg-[linear-gradient(90deg,transparent,color-mix(in_srgb,hsl(var(--muted))_78%,transparent),transparent)]" />
       <div className="mx-auto grid w-full max-w-[1120px] grid-cols-[minmax(0,1fr)_auto] items-end gap-x-2 gap-y-4 pt-7 sm:gap-x-6">
         <div className="grid gap-2 text-sm font-normal text-muted-foreground">
-          <p>© 2026 Abran Labs</p>
+          <p>© 2026 AbranLabs</p>
           <p>
             <a
               href={LICENSE_URL}
