@@ -1,4 +1,4 @@
-// OpenCode TUI part: /usage-stats [range] shows the site's stats image, totals and link
+// OpenCode TUI part: /stats [range] shows the site's stats image, totals and link
 // without sending a model request. Reads {url, target} from settings.json beside this file.
 import {readFileSync} from "node:fs"
 import {join} from "node:path"
@@ -158,13 +158,14 @@ async function showView(ctx,input) {
 }
 
 export default {id:"usage-stats",setup(ctx) {
-  ctx.keymap.layer(()=>({mode:"global",priority:150,commands:[{
+  // Priority below the built-in global layer so /stats picks this command over the built-in one.
+  ctx.keymap.layer(()=>({mode:"global",priority:-1,commands:[{
     id:"usage-stats",
     title:"AI usage stats",
     description:"Show the AI usage stats image, totals and link",
     group:"Usage",
     palette:true,
-    slash:{name:"usage-stats",arguments:true},
+    slash:{name:"stats",arguments:true},
     run:async input=>{await showView(ctx,input)},
   }]}))
 }}

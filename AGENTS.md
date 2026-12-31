@@ -1,7 +1,7 @@
 # OpenCode Usage
 
 A self-hosted page showing one person's live OpenCode usage, with an OpenCode V2 plugin that publishes totals from
-OpenCode's database and a `/usage-stats` command for OpenCode Desktop and the TUI. MIT licensed; public repo at
+OpenCode's database and a `/stats` command for OpenCode Desktop and the TUI. MIT licensed; public repo at
 https://github.com/abran-labs/opencode-usage.
 
 ## Rules
@@ -29,7 +29,7 @@ https://github.com/abran-labs/opencode-usage.
 - `server.ts` (Bun) renders the page per request through the Astro adapter in `astro.config.mjs` (entry `src/app.ts`), with
   current numbers and the range from the `range` cookie. It also serves usage.json, share images and link-preview tags.
 - `card.ts` draws the share images (`/card/30-days.png` and the other ranges), used by "Copy image", link previews and
-  `/usage-stats`. It redraws the on-screen chart and background by hand: change it whenever the page's look changes.
+  `/stats`. It redraws the on-screen chart and background by hand: change it whenever the page's look changes.
 - A missing or invalid usage.json renders an empty account, not an error.
 
 ## Plugin (`plugin/`)
@@ -47,13 +47,13 @@ Runs on the user's machine beside OpenCode V2, not on the site host. Needs Bash 
   `gui/` to `~/.config/opencode/local-plugins/usage-live`, writes `settings.json` and `gui/site.json` beside it, enables
   the plugin in the OpenCode config (preserving JSONC) and publishes once if the database exists. On update, omit both
   options to reuse the saved URL and target; each update replaces the installed `gui/` folder.
-- `stats.js`: the TUI part, `/usage-stats [range]`, showing the site's stats image, totals and link with a text-dialog
+- `stats.js`: the TUI part, `/stats [range]`, showing the site's stats image, totals and link with a text-dialog
   fallback when the client cannot show images.
-- `gui/`: the Desktop part, `/usage-stats [range]`, using the experimental GUI plugin API (`plugin.toml` `contract = "1.22"`,
+- `gui/`: the Desktop part, `/stats [range]`, using the experimental GUI plugin API (`plugin.toml` `contract = "1.22"`,
   `capabilities = ["network"]`, `entry = "init.js"`, CommonJS with `@opencode/plugin` + `@opencode/ui`). It reads
   `gui/site.json` for the site URL. Desktop asks the user to enable the plugin and allow network before first run, and
   again after any file changes (approval is tied to the files' SHA-256).
-- `/usage-stats` sends no model request. Ranges: `1 day`, `7 days`, `30 days`, `5 years`, `all time`.
+- `/stats` sends no model request. Ranges: `1 day`, `7 days`, `30 days`, `5 years`, `all time`.
 - Errors: `~/.cache/opencode-usage/last-error.log` on the user's machine. There is no uninstall flag: remove the config
   entry and plugin folder, or stop Compose on the server; `usage.json` and OpenCode's database stay.
 

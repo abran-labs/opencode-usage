@@ -1,4 +1,4 @@
-// OpenCode Desktop part: /usage-stats [range] shows the usage site's stats image, totals and link
+// OpenCode Desktop part: /stats [range] shows the usage site's stats image, totals and link
 // without sending a model request. The installer writes site.json beside this file with {url}.
 const plugin = require("@opencode/plugin")
 const ui = require("@opencode/ui")
@@ -227,7 +227,7 @@ module.exports = plugin.defineWindow(ctx => {
     description: "Show the AI usage stats image, totals and link",
     group: "Usage",
     keywords: "usage tokens stats card image",
-    slash: {name: "usage-stats", arguments: true},
+    slash: {name: "stats", arguments: true},
     run: async input => { await open(input) },
   })
 })

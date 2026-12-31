@@ -13,7 +13,7 @@ Set up OpenCode Usage from
 https://github.com/abran-labs/opencode-usage
 
 Read SETUP.md first, then ask whether I want it on this PC or on my own domain.
-Install the dashboard and the OpenCode plugin, then verify the dashboard and /usage-stats.
+Install the dashboard and the OpenCode plugin, then verify the dashboard and /stats.
 Do not expose anything publicly without my confirmation.
 ```
 
