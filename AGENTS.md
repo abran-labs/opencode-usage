@@ -33,7 +33,8 @@ OpenCode's database. MIT licensed; public repo at https://github.com/abran-labs/
 
 ## Plugin (`plugin/`)
 
-Runs on the user's machine beside OpenCode V2, not on the site host. Needs Bash and python3 on that machine.
+Runs on the machine that runs OpenCode V2, beside it; that is a different machine than the dashboard host only
+when the site runs on a server. Needs Bash and python3 on that machine.
 
 - `package.json`: the installed plugin's manifest. Exports: `.` (`index.js`).
 - `index.js`: OpenCode plugin. Publishes about 5s after a request finishes, and every 10 minutes when idle.
@@ -55,6 +56,10 @@ Runs on the user's machine beside OpenCode V2, not on the site host. Needs Bash 
 
 ## Deploy
 
+- `bash setup.sh` is the local entrypoint: starts the loopback Compose service and installs the plugin targeting
+  `<repo>/data/usage.json`. It refuses another stack, a non-local `SITE_URL`, a different `DATA_DIR` or a plugin
+  target pointing elsewhere. When OpenCode and the dashboard are on the same machine the plugin writes that local
+  path directly, with no SSH.
 - `./deploy.sh` builds the image and restarts the site with `deploy/docker-compose.yml`. Settings and `DATA_DIR` (default
   `../data`) come from `deploy/.env`, copied from `deploy/.env.example`; defaults work without one. The plugin writes
   usage.json into `DATA_DIR`, mounted read-only at `/data` in the container. The container binds `127.0.0.1:8805` only.

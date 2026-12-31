@@ -1,57 +1,40 @@
 # OpenCode Usage setup
 
-A self-hosted page showing one person's live OpenCode usage, with an OpenCode V2 plugin that publishes totals automatically. Repo: https://github.com/abran-labs/opencode-usage
+Self-hosted page for one person's live OpenCode usage, with an OpenCode V2 plugin that publishes totals automatically. Defaults: clone at `~/opencode-usage`, plugin at `~/.config/opencode/local-plugins/usage-live` (or `usage-live-v2`), settings in `deploy/.env`.
 
-## Ask first
+## This PC
 
-Ask the user before changing anything: **this PC** or **own domain (VPS)**?
-
-- **This PC** — clone to `~/opencode-usage`; dashboard at `http://localhost:8805`; the plugin writes `$HOME/opencode-usage/data/usage.json`. Keep it loopback only.
-- **Own domain (VPS)** — clone on the server; dashboard behind a reverse proxy at the chosen HTTPS origin; the plugin on the user's PC writes the server's `data/usage.json` over key-based SSH.
-
-Agent rules:
-
-- Never expose the site publicly (proxy on a public interface, tunnel, firewall port, or DNS record) without the user's explicit confirmation. The container binds `127.0.0.1:8805` only; do not widen that binding or add a proxy or tunnel for this PC.
-- Do not restart OpenCode, its V2 shared service, Caddy, or other services automatically; config changes reload live.
-- Run the plugin installer as the OpenCode user, without sudo. Run the server deploy with an account that can use `docker compose` and write `DATA_DIR`; do not widen permissions.
-- Preserve unrelated JSONC in `~/.config/opencode/opencode.json(c)`. Do not delete data during uninstall without asking.
-
-Needs OpenCode V2, Bash and python3 on the PC, and Docker Engine with the Docker Compose plugin on the server. When the site and PC are separate machines, clone the repo on each. Remote publishing needs `ssh -o BatchMode=yes user@server true` to succeed with a key, and that remote user must be able to write the target path. Commands assume the repo is at `~/opencode-usage`; `~/.config` means `${XDG_CONFIG_HOME:-$HOME/.config}` when set.
-
-## Run it on this PC
+Needs Git, Bash, Python 3, curl, OpenCode V2, and Docker with Compose running. Run these on the PC:
 
 ```sh
 git clone https://github.com/abran-labs/opencode-usage ~/opencode-usage
 cd ~/opencode-usage
-./deploy.sh
-bash plugin/install.sh --target "$HOME/opencode-usage/data/usage.json"
+bash setup.sh
 ```
 
-`--target` is the absolute file path of the file the dashboard serves, `DATA_DIR/usage.json` (`DATA_DIR` defaults to `<repo>/data`); if `deploy/.env` changes `DATA_DIR`, point `--target` there too. Only `--target` is required for a new install; `--url` is not needed. For `DISPLAY_NAME` or Umami settings, copy `deploy/.env.example` to `deploy/.env` and edit before `./deploy.sh`; keep `SITE_URL=http://localhost:8805`.
+Open <http://localhost:8805>. `setup.sh` starts the loopback service `usage-web` and installs the plugin, which writes `<repo>/data/usage.json`. It only sets up this machine and refuses another stack, a non-local `SITE_URL`, a different `DATA_DIR`, or a plugin publishing elsewhere.
 
-The installer writes the plugin to `~/.config/opencode/local-plugins/usage-live`, or to `usage-live-v2` in the same folder when that install already exists or is enabled in OpenCode's config. It keeps the active folder on updates, saves the target in its `settings.json`, enables the plugin in OpenCode's config, and publishes once if `~/.local/share/opencode/opencode.db` exists. Without OpenCode history it skips that publish, and the site shows an empty account until there is data.
+## Server (own domain)
 
-## Host on a VPS with your own domain
+Needs Git, curl, and Docker with Compose on the server.
+
+**On the server:**
 
 ```sh
 git clone https://github.com/abran-labs/opencode-usage ~/opencode-usage
 cd ~/opencode-usage
-cp deploy/.env.example deploy/.env   # edit before deploying
+cp deploy/.env.example deploy/.env
+```
+
+Now edit `deploy/.env` and set `SITE_URL=https://usage.example.com`, replacing `usage.example.com` with your hostname. Do this **before** your first deploy: `SITE_URL` is baked into the page, share links and previews.
+
+**On the server**, once `SITE_URL` is set:
+
+```sh
 ./deploy.sh
 ```
 
-`deploy/.env`:
-
-- `SITE_URL` — final public origin, e.g. `https://usage.example.com`; set it before deploying, as it is baked into the page, share links and link previews.
-- `DISPLAY_NAME` — shown as `<Name>'s AI usage`; empty for `AI usage`.
-- `UMAMI_URL`, `UMAMI_WEBSITE_ID` — optional analytics; off unless both are set.
-- `DATA_DIR` — host directory holding `usage.json`, mounted read-only at `/data`; relative to `deploy/`, default `../data` (`~/opencode-usage/data`).
-
-`./deploy.sh` builds the image, creates `DATA_DIR` if missing, checks it is writable, starts Compose, and curls `http://127.0.0.1:8805/` expecting `200`. Defaults work without `deploy/.env`.
-
-### Reverse proxy (only with the user's confirmation)
-
-Point the user's domain at the server and proxy it to the loopback port (Caddy example; keep `SITE_URL` identical):
+`./deploy.sh` builds the image and starts the loopback service on `127.0.0.1:8805`. With the user's confirmation, point the domain at the server and proxy that port, keeping `SITE_URL` identical and serving the app at the root:
 
 ```caddyfile
 usage.example.com {
@@ -59,71 +42,60 @@ usage.example.com {
 }
 ```
 
-Serve the app at the origin root and forward `/usage.json` and `/card/*.png` unchanged.
+### Plugin for a server
 
-### Plugin on the PC
-
-Run this on the PC that runs OpenCode, even when the dashboard is on the VPS, using the user's real SSH login and site origin:
+Run on the PC that runs OpenCode, not the server. Needs Git, Bash, Python 3, OpenCode V2 and key-based SSH to the server (`BatchMode=yes`). `SERVER` is the same SSH login you cloned with on the server, and it must be able to write the data directory. `TARGET_PATH` is the server's absolute path to `DATA_DIR/usage.json`, `~/opencode-usage/data/usage.json` by default; a custom `DATA_DIR` needs that path instead. Fix SSH access first if it fails.
 
 ```sh
-git clone https://github.com/abran-labs/opencode-usage ~/opencode-usage
-cd ~/opencode-usage
-TARGET_PATH="$(ssh user@server 'printf %s "$HOME/opencode-usage/data/usage.json"')"
-bash plugin/install.sh --target "user@server:$TARGET_PATH"
+git clone https://github.com/abran-labs/opencode-usage ~/opencode-usage && cd ~/opencode-usage
+SERVER=user@server
+TARGET_PATH="$(ssh "$SERVER" 'printf %s "$HOME/opencode-usage/data/usage.json"')"
+bash plugin/install.sh --target "$SERVER:$TARGET_PATH"
 ```
 
-`$TARGET_PATH` is the server's path to the same `DATA_DIR/usage.json`; if the server changes `DATA_DIR`, use that directory plus `/usage.json`. Remote targets use key-based SSH only (`BatchMode=yes`): no password prompts. If `TARGET_PATH` is empty or SSH fails, stop and fix SSH access rather than adding passwords to commands.
+## Optional settings
 
-## Checks
+Edit `deploy/.env` from `deploy/.env.example`, then rerun `bash setup.sh` (this PC) or `./deploy.sh` (server). It holds `SITE_URL`, `DISPLAY_NAME` (shown as `<Name>'s AI usage`; empty shows `AI usage`), `SOCIAL_*_URL` footer links (empty hides the icon), `UMAMI_URL` + `UMAMI_WEBSITE_ID` analytics (off unless both are set), and `DATA_DIR` (host directory for `usage.json`, read-only at `/data`; default `../data`).
 
-Run these after setup and after changes; do not install or deploy anything extra.
+## Publish and check
 
-Dashboard on the server (or the local machine):
+Compose only serves the page, `/usage.json` and `/card/*.png`. The plugin publishes about 5 seconds after a request finishes and every 10 minutes while idle; the page renders without data until the first publish. Run the curl checks where the site runs, and `publish.py` on the machine with OpenCode:
 
 ```sh
-curl -fsS -o /dev/null -w 'dashboard: %{http_code}\n' http://127.0.0.1:8805/
-curl -fsS http://127.0.0.1:8805/usage.json
-curl -sS -o /dev/null -w 'card: %{http_code}\n' http://127.0.0.1:8805/card/30-days.png
+curl -fsS -o /dev/null -w 'dashboard: %{http_code}\n' http://localhost:8805/
+curl -fsS http://localhost:8805/usage.json   # {"ranges":[]} before the first publish
+PLUGIN_DIR=~/.config/opencode/local-plugins/usage-live   # or usage-live-v2
+python3 "$PLUGIN_DIR/publish.py" --print                 # payload only
 ```
-
-- `dashboard` must be `200`.
-- `/usage.json` must be `200` with `"ranges"`. Before the first publish, or when `usage.json` is missing or invalid, it is `{"ranges":[]}`, so the page shows an empty account, not an error. After a publish with OpenCode history it has `1 day`, `7 days`, `30 days`, `All time`, plus `5 years` with five years of history.
-- `card` is `200` only once a range exists; `404` before the first publish is expected. Slugs: `1-day`, `7-days`, `30-days`, `5-years`, `all-time`.
-
-Plugin on the PC:
-
-```sh
-PLUGIN_DIR="$HOME/.config/opencode/local-plugins/usage-live"   # or usage-live-v2 when active
-python3 "$PLUGIN_DIR/publish.py" --print   # payload only
-python3 "$PLUGIN_DIR/publish.py" --force   # publish once now
-```
-
-- `--print` prints only the aggregate payload and publishes nothing, though it may refresh its local cache in `~/.cache/opencode-usage`. `--force` publishes even when the target looks unchanged.
-- Confirm the target is recent: locally `ls -l "$HOME/opencode-usage/data/usage.json"`; remotely `ssh user@server "ls -l $TARGET_PATH"` (the actual `DATA_DIR/usage.json` path). Then recheck `/usage.json`.
-- Confirm `$PLUGIN_DIR/` holds `settings.json`, `publish.py` and `index.js`, and that the same path is in `"plugins"` in `~/.config/opencode/opencode.json(c)`.
-- Publish failures are logged to `~/.cache/opencode-usage/last-error.log`; counts match `opencode stats`.
-- Confirm the dashboard updates automatically after an OpenCode request (about 5 seconds after it finishes) and while idle (every 10 minutes).
 
 ## Update
 
-```sh
-cd ~/opencode-usage && git pull && ./deploy.sh            # server, in its repo clone
-cd ~/opencode-usage && git pull && bash plugin/install.sh # PC, in its repo clone
-```
+Pick one row; run it on the machine named in the Where column.
 
-Omit `--target` to reuse the saved target; older installs may also keep a saved `--url`, which is still accepted. The installer updates the active plugin folder (`usage-live-v2` when that install is already active), replaces the installed `package.json`, `publish.py` and `index.js`, and keeps `settings.json`. A server deploy does not update the plugin, and a plugin update does not need a server deploy.
+| What | Where | Command |
+| --- | --- | --- |
+| Site and plugin on the same PC | PC | `cd ~/opencode-usage && git pull && bash setup.sh` |
+| Site only | Server | `cd ~/opencode-usage && git pull && ./deploy.sh` |
+| Plugin only | PC | `cd ~/opencode-usage && git pull && bash plugin/install.sh` |
+
+A deploy never updates the plugin, and a plugin update needs no deploy. Publish errors go to `~/.cache/opencode-usage/last-error.log`.
+
+## Troubleshooting
+
+- **Page not answering**: check `docker ps` shows `usage-web`, port `127.0.0.1:8805` is free, then `cd ~/opencode-usage/deploy && docker compose logs usage-web`.
+- **Empty page after publishing**: run `python3 ~/.config/opencode/local-plugins/usage-live/publish.py --force` (or `usage-live-v2`) and confirm the target equals `DATA_DIR/usage.json`.
+- **Remote publish fails**: check `ssh -o BatchMode=yes user@server true`, a writable target directory, and `~/.cache/opencode-usage/last-error.log`.
+- **Plugin not active**: its folder path must be in `"plugins"` in `~/.config/opencode/opencode.json(c)`; `install.sh` adds it without removing other entries.
 
 ## Uninstall
 
-There is no uninstall flag. Remove the active plugin path (normally `~/.config/opencode/local-plugins/usage-live`, or `usage-live-v2` if that is the active install) from `"plugins"` in `~/.config/opencode/opencode.json(c)`, and stop the site:
+There is no uninstall flag: remove the active plugin path from `"plugins"` in `~/.config/opencode/opencode.json(c)` and stop the site. `usage.json` and OpenCode's database stay; ask before removing `~/.cache/opencode-usage`, the data directory or a proxy route.
 
 ```sh
-rm -rf ~/.config/opencode/local-plugins/usage-live   # or usage-live-v2 when active
+rm -rf ~/.config/opencode/local-plugins/usage-live   # or usage-live-v2
 cd ~/opencode-usage/deploy && docker compose down
 ```
 
-`usage.json` and OpenCode's database (`~/.local/share/opencode/opencode.db`) are kept; ask the user before removing `~/.cache/opencode-usage`, the server data directory, or any reverse-proxy route or tunnel.
-
 ## Privacy
 
-The plugin reads OpenCode's local database read-only and writes only `usage.json`: up to 10 merged model names and aggregate totals (tokens, sessions, requests) per range; prompts, projects, providers, session titles and per-session rows stay on the PC. `publish.py --print` prints the exact payload without publishing. The dashboard is public once exposed and serves the same payload at `/usage.json`; do not add anything more. Umami analytics stays off unless both `UMAMI_URL` and `UMAMI_WEBSITE_ID` are set.
+The plugin reads OpenCode's database read-only and writes only `usage.json`: per range, its label, total tokens, sessions and requests, and up to 10 merged model names with token totals. Prompts, projects, providers and session titles stay on the PC; `publish.py --print` prints the exact payload without publishing.
