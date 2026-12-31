@@ -4,42 +4,49 @@ set -euo pipefail
 
 SOURCE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
-SELECTION="$(mktemp)"
-trap 'rm -f "$SELECTION"' EXIT
+SELECTION=""
+trap '[ -z "$SELECTION" ] || rm -f "$SELECTION"' EXIT
 DB="$HOME/.local/share/opencode/opencode.db"
 
 usage() {
   cat <<'EOF'
-Usage: install.sh [--url URL] [--target TARGET]
+Usage: install.sh [--url URL] [--target TARGET] [--check-target]
 
-  --url     Optional public origin of the usage site, e.g. http://localhost:8805
-  --target  Where usage.json is written:
-              /absolute/local/path/usage.json
-              [user@]host:/absolute/remote/path/usage.json
-  On an update, omit both options to reuse the saved settings.
+  --url           Optional public origin of the usage site, e.g. http://localhost:8805
+  --target        Where usage.json is written:
+                    /absolute/local/path/usage.json
+                    [user@]host:/absolute/remote/path/usage.json
+  --check-target  Read-only preflight of the OpenCode config and saved target
+                  (with --target, fails if the saved target differs)
+  On an update, omit --url and --target to reuse the saved settings.
 EOF
 }
 
-URL="" TARGET="" URL_SET=0 TARGET_SET=0
+URL="" TARGET="" URL_SET=0 TARGET_SET=0 CHECK_TARGET=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --url) [ "$#" -ge 2 ] || { echo "--url needs a value." >&2; exit 2; }; URL="$2" URL_SET=1; shift 2 ;;
     --url=*) URL="${1#*=}" URL_SET=1; shift ;;
     --target) [ "$#" -ge 2 ] || { echo "--target needs a value." >&2; exit 2; }; TARGET="$2" TARGET_SET=1; shift 2 ;;
     --target=*) TARGET="${1#*=}" TARGET_SET=1; shift ;;
+    --check-target) CHECK_TARGET=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown argument: $1" >&2; usage >&2; exit 2 ;;
   esac
 done
 
 command -v python3 >/dev/null || { echo "python3 is missing." >&2; exit 1; }
+if [ "$CHECK_TARGET" = 0 ]; then
+  SELECTION="$(mktemp)"
+fi
 
-python3 - "$SOURCE" "$CONFIG_DIR" "$SELECTION" "$URL_SET" "$URL" "$TARGET_SET" "$TARGET" <<'PY'
+python3 - "$SOURCE" "$CONFIG_DIR" "$SELECTION" "$URL_SET" "$URL" "$TARGET_SET" "$TARGET" "$CHECK_TARGET" <<'PY'
 import json, os, re, stat, sys, tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
-source, folder, selection, url_set, url, target_set, target = sys.argv[1:8]
-source, folder, selection = Path(source), Path(folder), Path(selection)
+source, folder, selection, url_set, url, target_set, target, check_target = sys.argv[1:9]
+source, folder = Path(source), Path(folder)
+selection = Path(selection) if selection else None
 TOKEN = re.compile(r'\s+|//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|[\[\]{}:,]|[^\s\[\]{}:,"/]+|/|.', re.S)
 def fail(message):
     sys.exit(message)
@@ -61,20 +68,20 @@ def validate_url(value):
     ):
         fail(f"Invalid --url {value!r}: use an http:// or https:// origin without credentials, path or query.")
     return value.rstrip("/")
-def validate_target(value):
+def validate_target(value, label="--target"):
     if not isinstance(value, str) or not value:
-        fail("--target is required and must not be empty.")
+        fail(f"{label} is required and must not be empty.")
     if any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
-        fail(f"Invalid --target: {value!r}")
+        fail(f"Invalid {label}: {value!r}")
     if value.startswith("/"):
         if value == "/" or value.endswith("/"):
-            fail(f"Invalid --target {value!r}: give an absolute file path.")
+            fail(f"Invalid {label} {value!r}: give an absolute file path.")
         return value
     host, sep, path = value.partition(":")
     if not sep or not re.fullmatch(r"(?:[A-Za-z0-9_][A-Za-z0-9._-]*@)?[A-Za-z0-9_][A-Za-z0-9._-]*", host):
-        fail(f"Invalid --target {value!r}: use /absolute/path or [user@]host:/absolute/path.")
+        fail(f"Invalid {label} {value!r}: use /absolute/path or [user@]host:/absolute/path.")
     if not path.startswith("/") or path == "/" or path.endswith("/"):
-        fail(f"Invalid --target {value!r}: remote path must be an absolute file path.")
+        fail(f"Invalid {label} {value!r}: remote path must be an absolute file path.")
     return value
 def replace(path, data, mode=0o644):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -229,7 +236,7 @@ for name in ("package.json", "publish.py", "index.js"):
 legacy_dir = folder / "local-plugins" / "usage-live"
 v2_dir = folder / "local-plugins" / "usage-live-v2"
 config = next((folder / name for name in ("opencode.jsonc", "opencode.json") if (folder / name).exists()), None)
-def listed_plugins(path):
+def listed_plugins(path, strict=False):
     if path is None:
         return set()
     try:
@@ -237,28 +244,33 @@ def listed_plugins(path):
         if text.startswith("\ufeff"):
             text = text[1:]
         data, _ = parse(text)
-    except (OSError, ValueError):
+    except (OSError, ValueError) as exc:
+        if strict:
+            fail(f"Cannot read OpenCode config {path}: {exc}")
         return set()
-    plugins = data.get("plugins") if isinstance(data, dict) else None
-    if not isinstance(plugins, list):
+    if not isinstance(data, dict):
+        if strict:
+            fail(f"Cannot read OpenCode config {path}: config root must be an object")
+        return set()
+    if "plugins" in data and not isinstance(data["plugins"], list):
+        if strict:
+            fail(f'Cannot read OpenCode config {path}: "plugins" must be a list')
         return set()
     names = set()
-    for item in plugins:
+    for item in data.get("plugins") or []:
         if isinstance(item, str):
             names.add(item)
         elif isinstance(item, dict) and isinstance(item.get("package"), str):
             names.add(item["package"])
     return names
-listed = listed_plugins(config)
-if str(v2_dir) in listed:
-    plugin_dir = v2_dir
-elif str(legacy_dir) in listed:
-    plugin_dir = legacy_dir
-elif v2_dir.exists():
-    plugin_dir = v2_dir
-else:
-    plugin_dir = legacy_dir
-selection.write_text(str(plugin_dir))
+def choose_plugin_dir(listed):
+    if str(v2_dir) in listed:
+        return v2_dir
+    if str(legacy_dir) in listed:
+        return legacy_dir
+    return v2_dir if v2_dir.exists() else legacy_dir
+listed = listed_plugins(config, strict=check_target == "1")
+plugin_dir = choose_plugin_dir(listed)
 saved_path = plugin_dir / "settings.json"
 saved = {}
 saved_from = next((path for path in (saved_path, legacy_dir / "settings.json" if plugin_dir == v2_dir else None) if path and path.exists()), None)
@@ -269,6 +281,28 @@ if saved_from is not None:
         fail(f"Cannot read {saved_from}: {exc}")
     if not isinstance(saved, dict):
         fail(f"{saved_from} must contain a JSON object.")
+if check_target == "1":
+    saved_target = saved.get("target")
+    if saved_target is not None:
+        validate_target(saved_target, "existing saved target")
+    if target_set == "1":
+        requested = validate_target(target)
+        if saved_target is not None and saved_target != requested:
+            fail(
+                f"existing OpenCode usage plugin at {saved_from} publishes to:\n"
+                f"  {saved_target}\n"
+                "an existing target is never changed automatically, including a remote publisher.\n"
+                f'To switch it, run: bash plugin/install.sh --target "{requested}"'
+            )
+        actual = requested
+    else:
+        actual = saved_target
+    if actual:
+        print(f"Plugin target check passed: {plugin_dir} -> {actual}")
+    else:
+        print(f"Plugin target check passed: {plugin_dir} (no saved target yet)")
+    sys.exit(0)
+selection.write_text(str(plugin_dir))
 if url_set == "1":
     url = validate_url(url)
 else:
@@ -295,6 +329,10 @@ if config is None:
 else:
     enable(config)
 PY
+
+if [ "$CHECK_TARGET" = 1 ]; then
+  exit 0
+fi
 
 PLUGIN="$(cat "$SELECTION")"
 TARGET="$(python3 - "$PLUGIN/settings.json" <<'PY'

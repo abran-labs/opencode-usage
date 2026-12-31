@@ -336,6 +336,40 @@ PY
   echo "ok jsonc shapes"
 }
 
+test_check_target_resolution() {
+  fresh_home checktarget
+  local opencode="$HOME_DIR/.config/opencode"
+  local legacy="$opencode/local-plugins/usage-live"
+  local v2="$opencode/local-plugins/usage-live-v2"
+  local config="$opencode/opencode.jsonc"
+  local requested="$WORK/checktarget/usage.json"
+  local remote='example-vps:/srv/usage/data/usage.json'
+  mkdir -p "$legacy" "$v2" "$WORK/checktarget"
+  # The second (v2) path appears only in a JSONC comment. Legacy is active and
+  # publishes remotely, so a substring lookup must not let the local target pass.
+  printf '{"target": "%s"}\n' "$remote" > "$legacy/settings.json"
+  printf '{"target": "%s"}\n' "$requested" > "$v2/settings.json"
+  printf '{\n  // "plugins": ["%s"],\n  "plugins": ["%s"]\n}\n' "$v2" "$legacy" > "$config"
+  local before
+  before="$(find "$opencode" -type f -exec sha256sum {} + | sort | sha256sum | cut -d' ' -f1)"
+  expect_fail run_install --check-target --target "$requested"
+  grep -q "$remote" "$WORK/out" || { cat "$WORK/out" >&2; exit 1; }
+  [ "$before" = "$(find "$opencode" -type f -exec sha256sum {} + | sort | sha256sum | cut -d' ' -f1)" ] \
+    || { echo "check-target changed plugin files" >&2; exit 1; }
+  # Reverse: the commented-out v2 has the remote target while active legacy matches.
+  printf '{"target": "%s"}\n' "$requested" > "$legacy/settings.json"
+  printf '{"target": "%s"}\n' "$remote" > "$v2/settings.json"
+  run_install --check-target --target "$requested" >"$WORK/out"
+  grep -q "Plugin target check passed: $legacy -> $requested" "$WORK/out" || { cat "$WORK/out" >&2; exit 1; }
+  # Invalid OpenCode config fails the preflight without changing it, even when targets match.
+  printf '{"target": "%s"}\n' "$requested" > "$v2/settings.json"
+  printf '{ invalid' > "$config"
+  expect_fail run_install --check-target --target "$requested"
+  grep -q "Cannot read OpenCode config" "$WORK/out" || { cat "$WORK/out" >&2; exit 1; }
+  [ "$(cat "$config")" = '{ invalid' ] || { echo "check-target changed invalid config" >&2; exit 1; }
+  echo "ok check target resolution"
+}
+
 test_validation() {
   fresh_home validation
   local target="$WORK/validation/usage.json"
@@ -548,6 +582,7 @@ test_url_optional
 test_upgrade_removes_commands
 test_jsonc_symlink_modes_and_updates
 test_jsonc_shapes
+test_check_target_resolution
 test_validation
 test_empty_db_and_readable_target
 test_aggregate_privacy
