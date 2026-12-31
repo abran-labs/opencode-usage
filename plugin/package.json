@@ -5,8 +5,6 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": "./index.js",
-    "./tui": "./stats.js",
-    "./gui-experimental": "./gui/plugin.toml"
+    ".": "./index.js"
   }
 }

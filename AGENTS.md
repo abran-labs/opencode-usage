@@ -1,8 +1,7 @@
 # OpenCode Usage
 
 A self-hosted page showing one person's live OpenCode usage, with an OpenCode V2 plugin that publishes totals from
-OpenCode's database and an image-only `/stats` command for OpenCode Desktop and the TUI. MIT licensed; public repo at
-https://github.com/abran-labs/opencode-usage.
+OpenCode's database. MIT licensed; public repo at https://github.com/abran-labs/opencode-usage.
 
 ## Rules
 
@@ -28,40 +27,29 @@ https://github.com/abran-labs/opencode-usage.
 
 - `server.ts` (Bun) renders the page per request through the Astro adapter in `astro.config.mjs` (entry `src/app.ts`), with
   current numbers and the range from the `range` cookie. It also serves usage.json, share images and link-preview tags.
-- `card.ts` draws the share images (`/card/30-days.png` and the other ranges), used by "Copy image", link previews and
-  `/stats`. It redraws the on-screen chart and background by hand: change it whenever the page's look changes.
+- `card.ts` draws the share images (`/card/30-days.png` and the other ranges), used by "Copy image" and link previews.
+  It redraws the on-screen chart and background by hand: change it whenever the page's look changes.
 - A missing or invalid usage.json renders an empty account, not an error.
 
 ## Plugin (`plugin/`)
 
 Runs on the user's machine beside OpenCode V2, not on the site host. Needs Bash and python3 on that machine.
 
-- `package.json`: the installed plugin's manifest. Exports: `.` (`index.js`), `./tui` (`stats.js`) and `./gui-experimental`
-  (`gui/plugin.toml`).
+- `package.json`: the installed plugin's manifest. Exports: `.` (`index.js`).
 - `index.js`: OpenCode plugin. Publishes about 5s after a request finishes, and every 10 minutes when idle.
 - `publish.py`: counts usage from OpenCode's database (`~/.local/share/opencode/opencode.db`), merges model names
   (`display_name`) and writes usage.json to the target saved in `settings.json`: an absolute local path, or
   `user@host:/absolute/path` over key-based SSH (`BatchMode=yes`). `--print` shows the payload without publishing;
   `--force` publishes a payload that looks unchanged. Counts match `opencode stats`.
-- `install.sh --url URL --target TARGET`: needs python3. Copies `package.json`, `publish.py`, `index.js`, `stats.js` and
-  `gui/` to `~/.config/opencode/local-plugins/usage-live`, or to `usage-live-v2` when that folder exists or is listed in
-  the OpenCode config (avoids a stale Bun package cache on V2); it keeps the active folder on updates and reads its
-  `settings.json` (falling back to `usage-live/settings.json` when `usage-live-v2` has none). Writes `settings.json` and
-  `gui/site.json` beside the plugin, enables it in the OpenCode config (preserving JSONC, no duplicate entry) and
-  publishes once if the database exists. On update, omit both options to reuse the saved URL and target; each update
-  replaces the installed `gui/` folder.
-- `stats.js`: the TUI part, `/stats` (30 days) and `/stats-range <range>`, both titled and described "Show usage
-  stats". In a session it shows the stats image inline above the composer, cleared by Esc or the next turn; on home or
-  when the client cannot show images it falls back to an image or text dialog.
-- `gui/`: the Desktop part, `/stats` (30 days) and `/stats-range <range>`, both titled and described "Show usage
-  stats", using the experimental GUI plugin API (`plugin.toml` `contract = "1.22"`, `capabilities = ["network"]`,
-  `entry = "init.js"`, CommonJS with `@opencode/plugin` + `@opencode/ui`). It reads `gui/site.json` for the site URL.
-  The image shows inline under the latest assistant reply, or above the composer when there is none; repeated calls in
-  the same turn replace it, and it is local display of current site data, not part of the transcript. Desktop asks the
-  user to enable the plugin and allow network before first run, and again after any file changes (approval is tied to
-  the files' SHA-256).
-- `/stats` and `/stats-range` send no model request. `/stats 7d` may go through as a model prompt; use
-  `/stats-range 7d`. Ranges: `1 day`, `7 days`, `30 days`, `5 years`, `all time`.
+- `install.sh --target TARGET`: needs python3. Copies `package.json`, `publish.py` and `index.js` to
+  `~/.config/opencode/local-plugins/usage-live`, or to `usage-live-v2` when that folder exists or is listed in the
+  OpenCode config (avoids a stale Bun package cache on V2); it keeps the active folder on updates and reads its
+  `settings.json` (falling back to `usage-live/settings.json` when `usage-live-v2` has none). Writes `settings.json`
+  beside the plugin, enables it in the OpenCode config (preserving JSONC, no duplicate entry) and publishes once if the
+  database exists. Only `--target` is required for a new install; `--url` is optional and existing saved URLs still
+  work. On update, omit `--target` to reuse the saved target.
+- Publish ranges: `1 day`, `7 days`, `30 days`, `5 years`, `all time`. `5 years` appears once there is that much
+  history.
 - Errors: `~/.cache/opencode-usage/last-error.log` on the user's machine. There is no uninstall flag: remove the config
   entry and plugin folder, or stop Compose on the server; `usage.json` and OpenCode's database stay.
 

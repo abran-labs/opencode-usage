@@ -1,6 +1,6 @@
 # OpenCode Usage setup
 
-A self-hosted page showing one person's live OpenCode usage, with an OpenCode V2 plugin that publishes totals and adds image-only `/stats` to OpenCode Desktop and the TUI. Repo: https://github.com/abran-labs/opencode-usage
+A self-hosted page showing one person's live OpenCode usage, with an OpenCode V2 plugin that publishes totals automatically. Repo: https://github.com/abran-labs/opencode-usage
 
 ## Ask first
 
@@ -12,7 +12,7 @@ Ask the user before changing anything: **this PC** or **own domain (VPS)**?
 Agent rules:
 
 - Never expose the site publicly (proxy on a public interface, tunnel, firewall port, or DNS record) without the user's explicit confirmation. The container binds `127.0.0.1:8805` only; do not widen that binding or add a proxy or tunnel for this PC.
-- Do not restart OpenCode, its V2 shared service, Caddy, or other services automatically; config changes reload live, and `/reload` reloads OpenCode. The one deferred exception is in Update.
+- Do not restart OpenCode, its V2 shared service, Caddy, or other services automatically; config changes reload live.
 - Run the plugin installer as the OpenCode user, without sudo. Run the server deploy with an account that can use `docker compose` and write `DATA_DIR`; do not widen permissions.
 - Preserve unrelated JSONC in `~/.config/opencode/opencode.json(c)`. Do not delete data during uninstall without asking.
 
@@ -24,12 +24,12 @@ Needs OpenCode V2, Bash and python3 on the PC, and Docker Engine with the Docker
 git clone https://github.com/abran-labs/opencode-usage ~/opencode-usage
 cd ~/opencode-usage
 ./deploy.sh
-bash plugin/install.sh --url http://localhost:8805 --target "$HOME/opencode-usage/data/usage.json"
+bash plugin/install.sh --target "$HOME/opencode-usage/data/usage.json"
 ```
 
-`--target` is the absolute file path of the file the dashboard serves, `DATA_DIR/usage.json` (`DATA_DIR` defaults to `<repo>/data`); if `deploy/.env` changes `DATA_DIR`, point `--target` there too. `--url` is the site origin as the PC reaches it. For `DISPLAY_NAME` or Umami settings, copy `deploy/.env.example` to `deploy/.env` and edit before `./deploy.sh`; keep `SITE_URL=http://localhost:8805`.
+`--target` is the absolute file path of the file the dashboard serves, `DATA_DIR/usage.json` (`DATA_DIR` defaults to `<repo>/data`); if `deploy/.env` changes `DATA_DIR`, point `--target` there too. Only `--target` is required for a new install; `--url` is not needed. For `DISPLAY_NAME` or Umami settings, copy `deploy/.env.example` to `deploy/.env` and edit before `./deploy.sh`; keep `SITE_URL=http://localhost:8805`.
 
-The installer writes the plugin to `~/.config/opencode/local-plugins/usage-live`, or to `usage-live-v2` in the same folder when that install already exists or is enabled in OpenCode's config. It keeps the active folder on updates, saves the URL and target in its `settings.json`, enables the plugin in OpenCode's config, and publishes once if `~/.local/share/opencode/opencode.db` exists. Without OpenCode history it skips that publish, and the site shows an empty account until there is data.
+The installer writes the plugin to `~/.config/opencode/local-plugins/usage-live`, or to `usage-live-v2` in the same folder when that install already exists or is enabled in OpenCode's config. It keeps the active folder on updates, saves the target in its `settings.json`, enables the plugin in OpenCode's config, and publishes once if `~/.local/share/opencode/opencode.db` exists. Without OpenCode history it skips that publish, and the site shows an empty account until there is data.
 
 ## Host on a VPS with your own domain
 
@@ -69,18 +69,10 @@ Run this on the PC that runs OpenCode, even when the dashboard is on the VPS, us
 git clone https://github.com/abran-labs/opencode-usage ~/opencode-usage
 cd ~/opencode-usage
 TARGET_PATH="$(ssh user@server 'printf %s "$HOME/opencode-usage/data/usage.json"')"
-bash plugin/install.sh --url https://usage.example.com --target "user@server:$TARGET_PATH"
+bash plugin/install.sh --target "user@server:$TARGET_PATH"
 ```
 
 `$TARGET_PATH` is the server's path to the same `DATA_DIR/usage.json`; if the server changes `DATA_DIR`, use that directory plus `/usage.json`. Remote targets use key-based SSH only (`BatchMode=yes`): no password prompts. If `TARGET_PATH` is empty or SSH fails, stop and fix SSH access rather than adding passwords to commands.
-
-## `/stats`
-
-`/stats` (shown as "Show usage stats") displays the last 30 days in OpenCode Desktop or the TUI without sending a model request. `/stats-range <range>` changes the range: `1 day`, `7 days`, `30 days`, `5 years`, `all time`; aliases `1d`, `7d`, `30d`, `5y`, `all`. `/stats` takes no range, and `/stats 7d` may go through as a model prompt; use `/stats-range 7d`. `5 years` is published once there is that much history; unknown ranges show the accepted list.
-
-In OpenCode Desktop the image appears inline under the latest assistant reply, or above the composer when there is no assistant reply; a repeated call in the same turn replaces it, and it is local display of current site data, not added to the transcript. In the TUI it appears inline above the composer and is cleared by Esc or the next turn; on the home screen it opens a dialog instead. Terminals that cannot display images show a text fallback with the link.
-
-The Desktop GUI plugin is experimental: OpenCode asks the user to enable it and allow network access, and asks again whenever the plugin files change (approval is tied to their SHA-256, so every update). Ask the user to approve these prompts.
 
 ## Checks
 
@@ -95,7 +87,7 @@ curl -sS -o /dev/null -w 'card: %{http_code}\n' http://127.0.0.1:8805/card/30-da
 ```
 
 - `dashboard` must be `200`.
-- `/usage.json` must be `200` with `"ranges"`. Before the first publish, or when `usage.json` is missing or invalid, it is `{"ranges":[]}`, so the page and `/stats` show an empty account, not an error. After a publish with OpenCode history it has `1 day`, `7 days`, `30 days`, `All time`, plus `5 years` with five years of history.
+- `/usage.json` must be `200` with `"ranges"`. Before the first publish, or when `usage.json` is missing or invalid, it is `{"ranges":[]}`, so the page shows an empty account, not an error. After a publish with OpenCode history it has `1 day`, `7 days`, `30 days`, `All time`, plus `5 years` with five years of history.
 - `card` is `200` only once a range exists; `404` before the first publish is expected. Slugs: `1-day`, `7-days`, `30-days`, `5-years`, `all-time`.
 
 Plugin on the PC:
@@ -108,9 +100,9 @@ python3 "$PLUGIN_DIR/publish.py" --force   # publish once now
 
 - `--print` prints only the aggregate payload and publishes nothing, though it may refresh its local cache in `~/.cache/opencode-usage`. `--force` publishes even when the target looks unchanged.
 - Confirm the target is recent: locally `ls -l "$HOME/opencode-usage/data/usage.json"`; remotely `ssh user@server "ls -l $TARGET_PATH"` (the actual `DATA_DIR/usage.json` path). Then recheck `/usage.json`.
-- Confirm `$PLUGIN_DIR/` holds `settings.json`, `publish.py`, `index.js`, `stats.js` and `gui/`, and that the same path is in `"plugins"` in `~/.config/opencode/opencode.json(c)`.
+- Confirm `$PLUGIN_DIR/` holds `settings.json`, `publish.py` and `index.js`, and that the same path is in `"plugins"` in `~/.config/opencode/opencode.json(c)`.
 - Publish failures are logged to `~/.cache/opencode-usage/last-error.log`; counts match `opencode stats`.
-- Use `/reload` in OpenCode (changes also apply live), then confirm `/stats` and `/stats-range 7d` in the TUI or Desktop show the stats image; if `/stats` is still missing after `/reload`, see Update.
+- Confirm the dashboard updates automatically after an OpenCode request (about 5 seconds after it finishes) and while idle (every 10 minutes).
 
 ## Update
 
@@ -119,9 +111,7 @@ cd ~/opencode-usage && git pull && ./deploy.sh            # server, in its repo 
 cd ~/opencode-usage && git pull && bash plugin/install.sh # PC, in its repo clone
 ```
 
-Omit `--url` and `--target` to reuse the saved URL and target; the installer updates the active plugin folder (`usage-live-v2` when that install is already active), replaces the installed files including `gui/`, and keeps `settings.json`. A server deploy does not update the plugin, and a plugin update does not need a server deploy. After updating the plugin, use `/reload`; Desktop asks to approve the changed plugin files again.
-
-OpenCode V2's shared service can cache older plugin exports when upgrading from a server-only version that did not have `/stats`; the `usage-live-v2` folder avoids using a stale cached package on update. Only if `/stats` is still missing after `/reload`, schedule `opencode service restart` at a safe time with the user's explicit consent (`opencode service status` checks it). Do not restart the shared service automatically or as part of setup.
+Omit `--target` to reuse the saved target; older installs may also keep a saved `--url`, which is still accepted. The installer updates the active plugin folder (`usage-live-v2` when that install is already active), replaces the installed `package.json`, `publish.py` and `index.js`, and keeps `settings.json`. A server deploy does not update the plugin, and a plugin update does not need a server deploy.
 
 ## Uninstall
 

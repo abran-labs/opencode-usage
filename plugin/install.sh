@@ -12,7 +12,7 @@ usage() {
   cat <<'EOF'
 Usage: install.sh [--url URL] [--target TARGET]
 
-  --url     Public origin of the usage site, e.g. http://localhost:8805
+  --url     Optional public origin of the usage site, e.g. http://localhost:8805
   --target  Where usage.json is written:
               /absolute/local/path/usage.json
               [user@]host:/absolute/remote/path/usage.json
@@ -35,7 +35,7 @@ done
 command -v python3 >/dev/null || { echo "python3 is missing." >&2; exit 1; }
 
 python3 - "$SOURCE" "$CONFIG_DIR" "$SELECTION" "$URL_SET" "$URL" "$TARGET_SET" "$TARGET" <<'PY'
-import json, os, re, shutil, stat, sys, tempfile
+import json, os, re, stat, sys, tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 source, folder, selection, url_set, url, target_set, target = sys.argv[1:8]
@@ -45,7 +45,7 @@ def fail(message):
     sys.exit(message)
 def validate_url(value):
     if not isinstance(value, str) or not value:
-        fail("--url is required and must not be empty.")
+        fail("--url must not be empty.")
     if any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in value):
         fail(f"Invalid --url: {value!r}")
     try:
@@ -93,11 +93,19 @@ def replace(path, data, mode=0o644):
 def copy_file(name):
     src = source / name
     replace(plugin_dir / name, src.read_bytes(), stat.S_IMODE(src.stat().st_mode))
-def remove(path):
-    if path.is_symlink() or path.is_file():
-        path.unlink()
-    elif path.exists():
-        shutil.rmtree(path)
+def remove_old_commands(root):
+    def unlink(path):
+        if path.is_symlink() or path.is_file():
+            path.unlink()
+    unlink(root / "stats.js")
+    gui_dir = root / "gui"
+    if gui_dir.is_dir() and not gui_dir.is_symlink():
+        for name in ("init.js", "plugin.toml", "site.json"):
+            unlink(gui_dir / name)
+        try:
+            gui_dir.rmdir()
+        except OSError:
+            pass
 def tokens(text):
     out = []
     for match in TOKEN.finditer(text):
@@ -261,28 +269,24 @@ if saved_from is not None:
         fail(f"Cannot read {saved_from}: {exc}")
     if not isinstance(saved, dict):
         fail(f"{saved_from} must contain a JSON object.")
-if url_set != "1":
+if url_set == "1":
+    url = validate_url(url)
+else:
     url = saved.get("url")
-    if not url:
-        fail("No saved --url found. Run install.sh --url URL --target TARGET first.")
 if target_set != "1":
     target = saved.get("target")
     if not target:
-        fail("No saved --target found. Run install.sh --url URL --target TARGET first.")
-url, target = validate_url(url), validate_target(target)
+        fail("No saved --target found. Run install.sh --target TARGET first.")
+target = validate_target(target)
 plugin_dir.mkdir(parents=True, exist_ok=True)
+remove_old_commands(plugin_dir)
 for name in ("package.json", "publish.py"):
     copy_file(name)
-if (source / "stats.js").is_file():
-    copy_file("stats.js")
-if (source / "gui").is_dir():
-    stage, gui_dir = plugin_dir / ".gui.tmp", plugin_dir / "gui"
-    remove(stage)
-    shutil.copytree(source / "gui", stage)
-    remove(gui_dir)
-    os.replace(stage, gui_dir)
-replace(saved_path, json.dumps({"url": url, "target": target}, indent=2) + "\n")
-replace(plugin_dir / "gui" / "site.json", json.dumps({"url": url}, indent=2) + "\n")
+settings = dict(saved)
+if url:
+    settings["url"] = url
+settings["target"] = target
+replace(saved_path, json.dumps(settings, indent=2) + "\n")
 copy_file("index.js")
 if config is None:
     config = folder / "opencode.jsonc"

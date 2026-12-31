@@ -160,7 +160,7 @@ def settings():
     try:
         data = json.loads(SETTINGS.read_text())
     except FileNotFoundError:
-        raise SystemExit(f"{SETTINGS} is missing. Run plugin/install.sh --url URL --target TARGET.")
+        raise SystemExit(f"{SETTINGS} is missing. Run plugin/install.sh --target TARGET.")
     except (OSError, ValueError) as exc:
         raise SystemExit(f"Cannot read {SETTINGS}: {exc}")
     if not isinstance(data, dict) or not isinstance(data.get("target"), str):

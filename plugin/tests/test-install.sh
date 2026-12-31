@@ -72,13 +72,24 @@ test_active_v2_install() {
   printf '{"url": "https://legacy.example.com", "target": "%s"}\n' "$old_target" > "$legacy/settings.json"
   printf '{"url": "https://usage.example.com", "target": "%s"}\n' "$old_target" > "$v2/settings.json"
   printf '{"plugins": ["%s"]}\n' "$v2" > "$config"
+  for dir in "$legacy" "$v2"; do
+    mkdir -p "$dir/gui"
+    printf 'old\n' > "$dir/stats.js"
+    printf 'old\n' > "$dir/gui/init.js"
+    printf 'old\n' > "$dir/gui/plugin.toml"
+    printf 'old\n' > "$dir/gui/site.json"
+  done
   local before_legacy
-  before_legacy="$(sha256sum "$legacy/settings.json" | cut -d' ' -f1)"
+  before_legacy="$(find "$legacy" -type f -exec sha256sum {} + | sort | sha256sum | cut -d' ' -f1)"
   run_install >"$WORK/out"
   grep -q "Already enabled" "$WORK/out" || { cat "$WORK/out" >&2; exit 1; }
-  [ -f "$v2/package.json" ] && [ -f "$v2/stats.js" ] && [ -f "$v2/gui/plugin.toml" ] || { echo "active v2 not updated" >&2; exit 1; }
+  [ -f "$v2/package.json" ] && [ -f "$v2/publish.py" ] && [ -f "$v2/index.js" ] || { echo "active v2 not updated" >&2; exit 1; }
+  for file in stats.js gui/init.js gui/plugin.toml gui/site.json; do
+    [ ! -e "$v2/$file" ] || { echo "old $file kept in active v2" >&2; exit 1; }
+  done
+  [ ! -e "$v2/gui" ] || { echo "empty gui dir kept in active v2" >&2; exit 1; }
   [ ! -e "$legacy/package.json" ] || { echo "inactive legacy install modified" >&2; exit 1; }
-  [ "$before_legacy" = "$(sha256sum "$legacy/settings.json" | cut -d' ' -f1)" ] || { echo "legacy settings changed" >&2; exit 1; }
+  [ "$before_legacy" = "$(find "$legacy" -type f -exec sha256sum {} + | sort | sha256sum | cut -d' ' -f1)" ] || { echo "inactive legacy install changed" >&2; exit 1; }
   python3 - "$config" "$v2" "$v2/settings.json" "$old_target" <<'PY'
 import json, sys
 from pathlib import Path
@@ -103,10 +114,13 @@ test_fresh_install() {
   run_install --url http://localhost:8805 --target "$target" >"$WORK/out"
   local installed
   installed="$(plugin_dir)"
-  for file in package.json publish.py stats.js index.js settings.json gui/plugin.toml gui/init.js gui/site.json; do
+  for file in package.json publish.py index.js settings.json; do
     [ -f "$installed/$file" ] || { echo "missing $file" >&2; exit 1; }
   done
-  for file in gui/plugin.toml gui/init.js; do
+  for file in stats.js gui gui/init.js gui/plugin.toml gui/site.json; do
+    [ ! -e "$installed/$file" ] || { echo "unexpected $file" >&2; exit 1; }
+  done
+  for file in package.json publish.py index.js; do
     cmp -s "$SRC/$file" "$installed/$file" || { echo "wrong $file" >&2; exit 1; }
   done
   [ ! -e "$target" ] || { echo "published without a database" >&2; exit 1; }
@@ -115,14 +129,9 @@ import json, sys
 from pathlib import Path
 installed, config, target = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
 assert json.loads((installed / "settings.json").read_text()) == {"url": "http://localhost:8805", "target": target}
-assert json.loads((installed / "gui/site.json").read_text()) == {"url": "http://localhost:8805"}
 package = json.loads((installed / "package.json").read_text())
 assert package["license"] == "MIT"
-assert package["exports"] == {
-    ".": "./index.js",
-    "./tui": "./stats.js",
-    "./gui-experimental": "./gui/plugin.toml",
-}
+assert package["exports"] == {".": "./index.js"}
 assert (config.exists() and oct(config.stat().st_mode & 0o777) == "0o600")
 data = json.loads(config.read_text())
 assert data["plugins"] == [str(installed)]
@@ -178,18 +187,110 @@ import json, sys
 from pathlib import Path
 assert json.loads(Path(sys.argv[1]).read_text()) == {"url": "https://usage.example.com", "target": sys.argv[2]}
 PY
-  # A GUI update replaces stale and changed files and keeps site.json URL-only.
-  printf '\n// updated\n' >> "$SRC/gui/init.js"
-  printf 'stale\n' > "$installed/gui/stale.txt"
-  run_install >/dev/null
-  [ ! -e "$installed/gui/stale.txt" ] || { echo "stale gui file kept" >&2; exit 1; }
-  cmp -s "$SRC/gui/init.js" "$installed/gui/init.js" || { echo "gui update not applied" >&2; exit 1; }
-  python3 - "$installed/gui/site.json" <<'PY'
+  echo "ok jsonc, symlink, modes, updates"
+}
+
+test_url_optional() {
+  fresh_home optionalurl
+  local installed
+  installed="$(plugin_dir)"
+  run_install --target "$WORK/optionalurl/usage.json" >/dev/null
+  python3 - "$installed/settings.json" "$WORK/optionalurl/usage.json" "$(config_path)" "$installed" <<'PY'
 import json, sys
 from pathlib import Path
-assert json.loads(Path(sys.argv[1]).read_text()) == {"url": "https://usage.example.com"}
+settings, target, config, plugin = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3]), sys.argv[4]
+assert json.loads(settings.read_text()) == {"target": target}
+assert json.loads(config.read_text())["plugins"] == [str(plugin)]
 PY
-  echo "ok jsonc, symlink, modes, updates"
+  run_install --url https://usage.example.com/ >/dev/null
+  python3 - "$installed/settings.json" "$WORK/optionalurl/usage.json" <<'PY'
+import json, sys
+from pathlib import Path
+assert json.loads(Path(sys.argv[1]).read_text()) == {"url": "https://usage.example.com", "target": sys.argv[2]}
+PY
+  run_install >/dev/null
+  python3 - "$installed/settings.json" "$WORK/optionalurl/usage.json" <<'PY'
+import json, sys
+from pathlib import Path
+assert json.loads(Path(sys.argv[1]).read_text()) == {"url": "https://usage.example.com", "target": sys.argv[2]}
+PY
+  expect_fail run_install --url "" --target "$WORK/optionalurl/other.json"
+  echo "ok url optional"
+}
+
+test_upgrade_removes_commands() {
+  fresh_home upgrade
+  local installed config
+  installed="$(plugin_dir)"
+  config="$(config_path)"
+  mkdir -p "$installed/gui" "$WORK/upgrade"
+  printf '{"url": "https://usage.example.com", "target": "%s"}\n' "$WORK/upgrade/usage.json" > "$installed/settings.json"
+  printf '{"plugins": ["%s"]}\n' "$installed" > "$config"
+  printf 'keep\n' > "$installed/keep.txt"
+  printf 'old\n' > "$installed/stats.js"
+  printf 'old\n' > "$installed/gui/init.js"
+  printf 'old\n' > "$installed/gui/plugin.toml"
+  printf 'old\n' > "$installed/gui/site.json"
+  printf 'keep\n' > "$installed/gui/keep.txt"
+  run_install >/dev/null
+  for file in stats.js gui/init.js gui/plugin.toml gui/site.json; do
+    [ ! -e "$installed/$file" ] || { echo "old $file kept" >&2; exit 1; }
+  done
+  [ "$(cat "$installed/keep.txt")" = keep ] || { echo "unrelated root file lost" >&2; exit 1; }
+  [ "$(cat "$installed/gui/keep.txt")" = keep ] || { echo "unrelated gui file lost" >&2; exit 1; }
+  [ ! -e "$installed/site.json" ] || { echo "site.json created" >&2; exit 1; }
+  python3 - "$installed/settings.json" "$config" "$installed" "$WORK/upgrade/usage.json" <<'PY'
+import json, sys
+from pathlib import Path
+assert json.loads(Path(sys.argv[1]).read_text()) == {"url": "https://usage.example.com", "target": sys.argv[4]}
+assert json.loads(Path(sys.argv[2]).read_text())["plugins"] == [sys.argv[3]]
+PY
+
+  fresh_home upgradeempty
+  installed="$(plugin_dir)"
+  mkdir -p "$installed/gui" "$WORK/upgradeempty"
+  printf '{"target": "%s"}\n' "$WORK/upgradeempty/usage.json" > "$installed/settings.json"
+  printf 'old\n' > "$installed/stats.js"
+  printf 'old\n' > "$installed/gui/site.json"
+  run_install >/dev/null
+  [ ! -e "$installed/stats.js" ] || { echo "old stats kept" >&2; exit 1; }
+  [ ! -e "$installed/gui" ] || { echo "empty gui dir kept" >&2; exit 1; }
+  python3 - "$installed/settings.json" "$WORK/upgradeempty/usage.json" <<'PY'
+import json, sys
+from pathlib import Path
+assert json.loads(Path(sys.argv[1]).read_text()) == {"target": sys.argv[2]}
+PY
+
+  # Symlinked paths must never remove data they point to.
+  fresh_home upgradesymlink
+  installed="$(plugin_dir)"
+  local outside="$WORK/upgradesymlink/outside"
+  mkdir -p "$installed/gui" "$outside"
+  printf '{"target": "%s"}\n' "$WORK/upgradesymlink/usage.json" > "$installed/settings.json"
+  printf 'data\n' > "$outside/stats.js"
+  printf 'data\n' > "$outside/init.js"
+  printf 'data\n' > "$outside/site.json"
+  ln -s "$outside/stats.js" "$installed/stats.js"
+  ln -s "$outside/init.js" "$installed/gui/init.js"
+  ln -s "$outside/site.json" "$installed/gui/site.json"
+  run_install >/dev/null
+  [ ! -e "$installed/stats.js" ] || { echo "symlinked stats not removed" >&2; exit 1; }
+  [ ! -e "$installed/gui/init.js" ] || { echo "symlinked gui init not removed" >&2; exit 1; }
+  [ ! -e "$installed/gui/site.json" ] || { echo "symlinked gui site not removed" >&2; exit 1; }
+  [ "$(cat "$outside/stats.js")" = data ] && [ "$(cat "$outside/init.js")" = data ] && [ "$(cat "$outside/site.json")" = data ] || { echo "symlink target data removed" >&2; exit 1; }
+
+  fresh_home upgradesymlinkdir
+  installed="$(plugin_dir)"
+  outside="$WORK/upgradesymlinkdir/outside"
+  mkdir -p "$installed" "$outside"
+  printf '{"target": "%s"}\n' "$WORK/upgradesymlinkdir/usage.json" > "$installed/settings.json"
+  printf 'data\n' > "$outside/init.js"
+  printf 'data\n' > "$outside/site.json"
+  ln -s "$outside" "$installed/gui"
+  run_install >/dev/null
+  [ -L "$installed/gui" ] || { echo "symlinked gui dir changed" >&2; exit 1; }
+  [ "$(cat "$outside/init.js")" = data ] && [ "$(cat "$outside/site.json")" = data ] || { echo "symlinked gui target data removed" >&2; exit 1; }
+  echo "ok upgrade removes old commands"
 }
 
 test_jsonc_shapes() {
@@ -443,6 +544,8 @@ PY
 
 test_fresh_install
 test_active_v2_install
+test_url_optional
+test_upgrade_removes_commands
 test_jsonc_symlink_modes_and_updates
 test_jsonc_shapes
 test_validation
