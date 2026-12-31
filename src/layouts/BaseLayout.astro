@@ -64,7 +64,7 @@ const pageTitle = title ? `${config.siteTitle} | ${title}` : config.siteTitle;
       <div class="relative z-[1] flex flex-1 flex-col px-4 pt-4">
         <slot />
       </div>
-      <MarketingFooter client:load navLinks={[]} />
+      <MarketingFooter client:load navLinks={[]} socials={config.socials} />
     </div>
   </body>
 </html>
